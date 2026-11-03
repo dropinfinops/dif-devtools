@@ -1,0 +1,162 @@
+{
+  "name": "dif-devtools",
+  "displayName": "DIF DevTools",
+  "description": "Real billed cost on your Terraform blocks, a record of what was decided and why, and a report that builds itself.",
+  "version": "0.3.1",
+  "publisher": "dropinfinops",
+  "license": "Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dropinfinops/dif-devtools"
+  },
+  "engines": {
+    "vscode": "^1.106.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.tf",
+    "onLanguage:terraform"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "dif.openReport",
+        "title": "DIF: Open Report"
+      },
+      {
+        "command": "dif.update",
+        "title": "DIF: Update From the Bill",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "dif.exportPdf",
+        "title": "DIF: Export Report as PDF",
+        "icon": "$(file-pdf)"
+      },
+      {
+        "command": "dif.openInBrowser",
+        "title": "DIF: Open Report in Browser",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "dif.ask",
+        "title": "DIF: Ask About This Bill",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "dif.recordDecision",
+        "title": "DIF: Record a Decision"
+      },
+      {
+        "command": "dif.recordAt",
+        "title": "DIF: Record Decision Here"
+      },
+      {
+        "command": "dif.whyAt",
+        "title": "DIF: Why?"
+      },
+      {
+        "command": "dif.openDecision",
+        "title": "DIF: Open Decision Record"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "dif.ask",
+          "when": "activeWebviewPanelId == difReport",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dif.update",
+          "when": "activeWebviewPanelId == difReport",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dif.exportPdf",
+          "when": "activeWebviewPanelId == difReport",
+          "group": "navigation@3"
+        },
+        {
+          "command": "dif.openInBrowser",
+          "when": "activeWebviewPanelId == difReport",
+          "group": "navigation@4"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "dif.recordDecision",
+          "when": "editorLangId == terraform"
+        },
+        {
+          "command": "dif.recordAt",
+          "when": "false"
+        },
+        {
+          "command": "dif.whyAt",
+          "when": "false"
+        },
+        {
+          "command": "dif.openDecision",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "DIF DevTools",
+      "properties": {
+        "dif.home": {
+          "type": "string",
+          "default": "",
+          "description": "Where DIF keeps its working files. Empty means DIF_HOME, then ~/.dif."
+        },
+        "dif.python": {
+          "type": "string",
+          "default": "python3",
+          "description": "The Python to run DIF with."
+        },
+        "dif.agentPath": {
+          "type": "string",
+          "default": "",
+          "description": "The coding agent to chat through. Empty means Claude Code, found automatically."
+        },
+        "dif.chatModel": {
+          "type": "string",
+          "default": "haiku",
+          "description": "The model for chat. A smaller model answers faster."
+        }
+      }
+    },
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "dif-sidebar",
+          "title": "DIF",
+          "icon": "media/dif.svg"
+        }
+      ]
+    },
+    "views": {
+      "dif-sidebar": [
+        {
+          "type": "webview",
+          "id": "dif.panel",
+          "name": "DIF"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test extension/test/lens.test.js extension/test/chat.test.js extension/test/record.test.js",
+    "test:editor": "node extension/test/run.js",
+    "package": "npx --yes @vscode/vsce@3.6.0 package --allow-missing-repository --no-dependencies"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "2.5.2"
+  },
+  "icon": "media/icon.png"
+}

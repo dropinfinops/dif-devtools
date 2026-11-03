@@ -1,4 +1,6 @@
 __pycache__/
 *.pyc
 node_modules/
+*.vsix
+.vscode-test/
 .DS_Store

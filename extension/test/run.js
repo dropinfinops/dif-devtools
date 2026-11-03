@@ -1,0 +1,23 @@
+// Runs the extension inside the real installed VS Code, with an isolated profile.
+const os = require("os");
+const path = require("path");
+const { runTests } = require("@vscode/test-electron");
+
+async function main() {
+  const root = process.env.DIF_TEST_EXTENSION || path.resolve(__dirname, "..", "..");
+  const scratch = process.env.DIF_TEST_SCRATCH || path.join(os.tmpdir(), "dif-vscode-test");
+  const env = { DIF_FAKE_LOG: path.join(scratch, "agent.log") };
+  if (!process.env.DIF_REAL_AGENT) env.DIF_AGENT = path.join(__dirname, "fake-agent.js");
+  await runTests({
+    vscodeExecutablePath: process.env.DIF_VSCODE || "/Applications/Visual Studio Code.app/Contents/MacOS/Code",
+    extensionDevelopmentPath: root,
+    extensionTestsPath: path.join(__dirname, "suite.js"),
+    extensionTestsEnv: env,
+    launchArgs: [process.env.DIF_TEST_STACK, "--user-data-dir", path.join(scratch, "user"), "--extensions-dir", path.join(scratch, "ext"), "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes"],
+  });
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

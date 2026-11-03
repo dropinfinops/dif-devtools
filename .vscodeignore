@@ -1,0 +1,11 @@
+**
+!package.json
+!README.md
+!LICENSE
+!devtools.py
+!extension/*.js
+!media/icon.png
+!media/gutter.png
+!media/dif.svg
+!dif_devtools/*.py
+!dif_devtools/assets/**

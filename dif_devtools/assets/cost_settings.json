@@ -1,0 +1,100 @@
+{
+  "any": {
+    "count": "what exists",
+    "for_each": "what exists"
+  },
+  "resources": {
+    "aws_instance": {
+      "(the block)": "what exists",
+      "volume_size": "how much",
+      "instance_type": "what rate",
+      "volume_type": "what rate"
+    },
+    "aws_ebs_volume": {
+      "(the block)": "what exists",
+      "size": "how much",
+      "iops": "how much",
+      "throughput": "how much",
+      "type": "what rate"
+    },
+    "aws_db_instance": {
+      "(the block)": "what exists",
+      "multi_az": "what exists",
+      "allocated_storage": "how much",
+      "iops": "how much",
+      "instance_class": "what rate",
+      "storage_type": "what rate",
+      "backup_retention_period": "how long"
+    },
+    "aws_elasticache_cluster": {
+      "(the block)": "what exists",
+      "num_cache_nodes": "what exists",
+      "node_type": "what rate"
+    },
+    "aws_elasticache_replication_group": {
+      "(the block)": "what exists",
+      "num_cache_clusters": "what exists",
+      "num_node_groups": "what exists",
+      "replicas_per_node_group": "what exists",
+      "node_type": "what rate"
+    },
+    "aws_ecs_service": {
+      "desired_count": "what exists",
+      "launch_type": "what rate",
+      "capacity_provider": "what rate"
+    },
+    "aws_ecs_task_definition": {
+      "cpu": "how much",
+      "memory": "how much",
+      "size_in_gib": "how much",
+      "cpu_architecture": "what rate"
+    },
+    "aws_lambda_function": {
+      "memory_size": "how much",
+      "architectures": "what rate"
+    },
+    "aws_lambda_provisioned_concurrency_config": {
+      "provisioned_concurrent_executions": "how much"
+    },
+    "aws_dynamodb_table": {
+      "read_capacity": "how much",
+      "write_capacity": "how much",
+      "billing_mode": "what rate",
+      "table_class": "what rate"
+    },
+    "aws_s3_bucket_lifecycle_configuration": {
+      "storage_class": "what rate",
+      "days": "how long",
+      "noncurrent_days": "how long"
+    },
+    "aws_cloudwatch_log_group": {
+      "log_group_class": "what rate",
+      "retention_in_days": "how long"
+    },
+    "aws_cloudfront_distribution": {
+      "price_class": "what rate"
+    },
+    "aws_lb": {
+      "(the block)": "what exists",
+      "load_balancer_type": "what rate"
+    },
+    "aws_nat_gateway": {
+      "(the block)": "what exists"
+    },
+    "aws_eip": {
+      "(the block)": "what exists"
+    },
+    "aws_route53_zone": {
+      "(the block)": "what exists"
+    },
+    "aws_kms_key": {
+      "(the block)": "what exists"
+    },
+    "aws_secretsmanager_secret": {
+      "(the block)": "what exists"
+    },
+    "aws_bedrock_inference_profile": {
+      "copy_from": "what rate"
+    }
+  }
+}
