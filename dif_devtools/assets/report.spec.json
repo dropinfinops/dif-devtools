@@ -4,57 +4,57 @@
       "type": "summary"
     },
     {
-      "type": "history"
-    },
-    {
       "type": "movers",
       "top": 6
     },
     {
-      "type": "decisions"
+      "type": "findings"
     },
     {
-      "type": "trend",
-      "by": "service",
-      "title": "Spend by service"
-    },
-    {
-      "type": "trend",
-      "by": "cloud",
-      "title": "Spend by cloud"
-    },
-    {
-      "type": "trend",
-      "by": "team",
-      "title": "Spend by team"
-    },
-    {
-      "type": "trend",
-      "by": "tag:Project",
-      "title": "Spend by product"
-    },
-    {
-      "type": "trend",
-      "by": "tag:Environment",
-      "title": "Spend by environment"
-    },
-    {
-      "type": "trend",
-      "by": "account",
-      "title": "Spend by account"
-    },
-    {
-      "type": "runrate"
-    },
-    {
-      "type": "coverage"
+      "type": "history"
     },
     {
       "type": "daily",
       "days": 30
     },
     {
-      "type": "findings"
+      "type": "trend",
+      "by": "service",
+      "title": "By service"
+    },
+    {
+      "type": "trend",
+      "by": "team",
+      "title": "By team"
+    },
+    {
+      "type": "coverage"
+    },
+    {
+      "type": "trend",
+      "by": "tag:Project",
+      "title": "By product"
+    },
+    {
+      "type": "trend",
+      "by": "tag:Environment",
+      "title": "By environment"
+    },
+    {
+      "type": "trend",
+      "by": "account",
+      "title": "By account"
+    },
+    {
+      "type": "trend",
+      "by": "cloud",
+      "title": "By cloud"
+    },
+    {
+      "type": "runrate"
+    },
+    {
+      "type": "decisions"
     }
   ]
 }

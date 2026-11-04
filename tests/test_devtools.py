@@ -15,7 +15,7 @@ from datetime import date, timedelta
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import dif_devtools  # noqa: E402
-from dif_devtools import blocks, charts, config, decisions, report  # noqa: E402
+from dif_devtools import blocks, config, decisions, display, report  # noqa: E402
 
 MONTHS = [f"2025-{m:02d}" for m in range(10, 13)] + [f"2026-{m:02d}" for m in range(1, 11)]
 
@@ -49,36 +49,124 @@ def spec(*sections):
     return {"title": "Test", "sections": list(sections)}
 
 
+def closed():
+    """A closed October: every service steady, so nothing moved."""
+    return document(partial=False, as_of="2026-10-31")
+
+
+def charts_in(page):
+    found = re.search(r'<script type="application/json" id="dif-charts">(.*?)</script>', page)
+    return json.loads(found.group(1))["charts"]
+
+
+def quiet(page):
+    return re.findall(r'<details class="quiet" id="([^"]+)"', page)
+
+
+def cards(page):
+    return re.findall(r'<section class="card" id="([^"]+)"', page)
+
+
+def steady(name, value, last=None):
+    values = [value] * len(MONTHS)
+    if last is not None:
+        values[-1] = last
+    return {"name": name, "values": values, "effective": values}
+
+
+TEAMS = {"series": [steady("web", 10.0), steady("platform", 18.0)]}
+
+
 class Report(unittest.TestCase):
     def test_a_page_is_one_portable_file(self):
         page = report.render(document(), spec({"type": "summary"}, {"type": "history"}, {"type": "trend", "by": "service"}))
-        self.assertEqual(page.count("<script"), 0)
+        self.assertNotIn("<script src", page)
+        self.assertNotIn("<link", page)
         self.assertEqual([u for u in re.findall(r'https?://[^"\')\s]+', page) if "w3.org" not in u], [])
+        self.assertIn("window.DIF=", page)
+
+    def test_every_chart_gets_its_numbers_from_code(self):
+        page = report.render(document(), spec({"type": "history"}, {"type": "trend", "by": "service"}))
+        history, service = [c["cfg"] for c in charts_in(page) if c["kind"] == "bars"]
+        self.assertEqual(history["series"][0]["values"], document()["facts"]["trends"]["total"][-13:])
+        self.assertEqual(len(service["series"]), 6)
 
     def test_folding_keeps_every_month_summing_to_the_bill(self):
         ctx = report.Context(document())
         folded = report._fold(ctx, ctx.trends["by"]["service"], 5)
         self.assertEqual(len(folded), 6)
+        self.assertEqual(folded[-1]["kind"], "other")
         for i, total in enumerate(ctx.totals):
             self.assertAlmostEqual(sum(s["values"][i] for s in folded), total, places=3)
+
+    def test_credits_reach_the_chart_as_they_are(self):
+        doc = closed()
+        doc["facts"]["trends"]["by"]["service"].append(steady("AWSSupport", -2.0))
+        page = report.render(doc, spec({"type": "trend", "by": "service", "top": 8}))
+        self.assertIn(-2.0, [v for s in charts_in(page)[0]["cfg"]["series"] for v in s["values"]])
 
     def test_only_twelve_full_months_plus_the_one_in_progress(self):
         ctx = report.Context(document())
         self.assertEqual(len(ctx.months), 13)
         self.assertEqual(ctx.months[ctx.last_full], "2026-09")
-        closed = report.Context(document(partial=False, as_of="2026-10-31"))
-        self.assertEqual(len(closed.months), 12)
-        self.assertEqual(closed.months[closed.last_full], "2026-10")
+        done = report.Context(closed())
+        self.assertEqual(len(done.months), 12)
+        self.assertEqual(done.months[done.last_full], "2026-10")
 
-    def test_a_new_month_reports_how_the_last_one_closed(self):
-        page = report.render(document(partial=False, as_of="2026-10-31"), spec({"type": "summary"}, {"type": "movers"}))
-        self.assertIn("Oct closed at", page)
+    def test_a_month_in_progress_is_drawn_lighter_and_isnt_the_focus(self):
+        cfg = charts_in(report.render(document(), spec({"type": "trend", "by": "cloud"})))[0]["cfg"]
+        self.assertEqual((cfg["partial"], cfg["focus"]), (12, 11))
+        cfg = charts_in(report.render(closed(), spec({"type": "trend", "by": "cloud"})))[0]["cfg"]
+        self.assertEqual((cfg["partial"], cfg["focus"]), (None, 11))
+
+    def test_the_month_in_progress_is_the_monthly_bar_in_focus(self):
+        page = report.render(document(), spec({"type": "history"}, {"type": "runrate"}))
+        history, rate = [c["cfg"] for c in charts_in(page)]
+        self.assertEqual((history["focus"], history["partial"]), (12, 12))
+        self.assertIn(12, history["caps"])
+        self.assertEqual(rate["focus"], 12)
+        self.assertIn("Oct so far <b>$28.00</b>.", page)
+        done = charts_in(report.render(closed(), spec({"type": "history"})))[0]["cfg"]
+        self.assertEqual((done["focus"], done["partial"]), (11, None))
+
+    def test_the_page_opens_with_one_figure_its_change_and_a_sentence(self):
+        page = report.render(closed(), spec({"type": "summary"}, {"type": "movers"}))
+        self.assertLess(page.index('class="digest"'), page.index('class="fig-xl"'))
+        self.assertIn("October 2026 · last full month", page)
+        self.assertIn("flat on Sep", page)
+        self.assertIn("October closed flat.", page)
         self.assertNotIn("0 days in", page)
 
-    def test_a_month_in_progress_is_drawn_differently(self):
-        page = report.render(document(), spec({"type": "trend", "by": "cloud"}))
-        self.assertIn('stroke-dasharray="2 5"', page)
-        self.assertNotIn('stroke-dasharray="2 5"', report.render(document(partial=False, as_of="2026-10-31"), spec({"type": "trend", "by": "cloud"})))
+    def test_a_month_in_progress_compares_the_same_days(self):
+        page = report.render(document(), spec({"type": "summary"}))
+        self.assertIn("9 days in", page)
+        self.assertIn("on the same days in Sep", page)
+
+    def test_no_zeros_as_content(self):
+        doc = closed()
+        doc["facts"]["forecast"] = {}
+        page = report.render(doc, spec({"type": "summary"}, {"type": "decisions"}))
+        self.assertNotIn("Next 30 days", page)
+        self.assertNotIn('<span class="q-v">$0.00', page)
+        self.assertIn("None recorded yet", page)
+
+    def test_a_daily_level_that_holds_is_said_once(self):
+        doc = closed()
+        doc["facts"]["account_summary"]["daily_trend"] = [{"date": f"2026-10-{d:02d}", "cost": 0.7 if d < 10 else 0.0134} for d in range(1, 32)]
+        page = report.render(doc, spec({"type": "summary"}, {"type": "daily"}))
+        self.assertIn("Daily spend fell to $0.01 a day from Oct 10 and has held there.", page)
+        self.assertIn("From <b>Oct 10</b>, spend held at <b>$0.01</b> a day.", page)
+
+    def test_monthly_charges_dont_break_a_daily_level(self):
+        doc = closed()
+        doc["as_of"] = "2026-11-02"
+        days = [(f"2026-10-{d:02d}", 0.7 if d < 10 else 0.0134) for d in range(4, 32)] + [("2026-11-01", 0.584), ("2026-11-02", 0.0139)]
+        doc["facts"]["account_summary"]["daily_trend"] = [{"date": d, "cost": c} for d, c in days]
+        doc["facts"]["monthly_charges"] = [{"service": "AmazonRoute53", "day_of_month": 1, "last_amount": 0.5}]
+        page = report.render(doc, spec({"type": "daily"}))
+        self.assertIn("From <b>Oct 10</b>, spend held at <b>$0.01</b> a day, apart from monthly charges on Nov 1 ($0.58).", page)
+        del doc["facts"]["monthly_charges"]
+        self.assertNotIn("spend held at", report.render(doc, spec({"type": "daily"})))
 
     def test_it_says_when_every_chart_sums_to_the_bill(self):
         self.assertIn("Reconciled", report.render(document(), spec()))
@@ -96,42 +184,152 @@ class Report(unittest.TestCase):
         with self.assertRaises(report.SpecError):
             report.render(document(), spec({"type": "sparkle"}))
 
-    def test_team_lines_use_ownership_when_it_exists(self):
-        total = document()["facts"]["trends"]["total"]
-        owned = {"series": [{"name": "web", "values": total, "effective": total}, {"name": "Unowned", "values": [0.0] * len(MONTHS), "effective": [0.0] * len(MONTHS)}]}
-        self.assertIn(">web", report.render(document(), spec({"type": "trend", "by": "team"}), owned))
+    def test_team_uses_ownership_when_it_exists(self):
+        page = report.render(closed(), spec({"type": "trend", "by": "team"}), TEAMS)
+        self.assertEqual([s["name"] for s in charts_in(page)[0]["cfg"]["series"]], ["platform", "web"])
 
-    def test_a_mover_without_a_record_says_so(self):
-        self.assertIn("No reason on record", report.render(document(), spec({"type": "movers"})))
+    def test_names_are_written_as_the_data_has_them(self):
+        page = report.render(closed(), spec({"type": "trend", "by": "team"}), TEAMS)
+        self.assertIn("<b>platform</b> was largest", page)
+
+    def test_one_cloud_is_one_line(self):
+        page = report.render(closed(), spec({"type": "trend", "by": "cloud", "title": "Spend by cloud"}))
+        self.assertEqual(quiet(page), ["cloud"])
+        self.assertIn('<span class="q-n">Cloud</span><span class="q-t">AWS only</span>', page)
+
+    def test_service_and_team_are_cards_even_when_steady(self):
+        page = report.render(closed(), spec({"type": "trend", "by": "service"}, {"type": "trend", "by": "team"}), TEAMS)
+        self.assertEqual(cards(page), ["service", "team"])
+
+    def test_a_breakdown_that_repeats_another_says_so_in_one_line(self):
+        doc = closed()
+        doc["facts"]["trends"]["tags"]["Project"] = {"series": [steady("site", 10.0), steady("dropinfinops", 18.0)]}
+        page = report.render(doc, spec({"type": "trend", "by": "team"}, {"type": "trend", "by": "tag:Project", "title": "Spend by product"}), TEAMS)
+        self.assertEqual(quiet(page), ["product"])
+        self.assertIn("dropinfinops largest; same split as team", page)
+
+    def test_a_breakdown_that_moved_is_a_card(self):
+        doc = closed()
+        doc["facts"]["trends"]["tags"]["Project"] = {"series": [steady("site", 10.0, last=20.0), steady("dropinfinops", 8.0)]}
+        self.assertEqual(cards(report.render(doc, spec({"type": "trend", "by": "tag:Project"}))), ["project"])
+
+    def test_a_spec_can_pin_a_section_either_way(self):
+        page = report.render(closed(), spec({"type": "trend", "by": "cloud", "show": "card"}, {"type": "trend", "by": "service", "show": "quiet"}))
+        self.assertEqual((cards(page), quiet(page)), (["cloud"], ["service"]))
+
+    def test_tag_values_that_mean_the_same_are_flagged(self):
+        doc = closed()
+        doc["facts"]["trends"]["tags"]["Environment"] = {"series": [steady("dev", 17.0), steady("prod", 10.0), steady("production", 1.0)]}
+        self.assertIn("prod and production are both in use", report.render(doc, spec({"type": "trend", "by": "tag:Environment"})))
+
+    def test_a_steady_run_rate_is_one_line(self):
+        page = report.render(closed(), spec({"type": "runrate"}))
+        self.assertEqual(quiet(page), ["rate"])
+
+    def test_movers_without_reasons_get_one_note(self):
+        page = report.render(document(), spec({"type": "movers"}))
+        self.assertIn("No reasons on record yet.", page)
+        self.assertNotIn("No reason on record<", page)
 
     def test_the_why_button_only_shows_inside_the_editor(self):
         page = report.render(document(), spec({"type": "movers"}))
         self.assertIn("data-why=", page)
-        self.assertIn(".why-button{display:none", page)
-        self.assertIn(".in-editor .why-button{display:inline-block}", page)
+        self.assertIn(".go[data-why]{display:none}", page)
+        self.assertIn(".in-editor .go[data-why]{display:inline-block}", page)
 
     def test_the_why_button_names_the_file_its_row_came_from(self):
-        october = document(partial=False, as_of="2026-10-31")
+        october = closed()
         october["facts"]["trends"]["by"]["service"][0]["values"][-1] += 1.0
-        closed = report.render(october, spec({"type": "movers"}))
-        self.assertIn("&quot;source&quot;: &quot;trends.json&quot;", closed)
-        self.assertIn("&quot;window&quot;: &quot;oct against sep&quot;", closed.lower())
+        done = report.render(october, spec({"type": "movers"}))
+        self.assertIn("&quot;source&quot;: &quot;trends.json&quot;", done)
+        self.assertIn("&quot;window&quot;: &quot;oct against sep&quot;", done.lower())
         self.assertIn("&quot;source&quot;: &quot;month_movement.json&quot;", report.render(document(), spec({"type": "movers"})))
 
     def test_a_recorded_reason_appears_beside_its_mover(self):
         data = {"records": [{"service": "AmazonEC2", "why": "Scaled for launch", "kind": "accepted"}]}
-        self.assertIn("Scaled for launch", report.render(document(), spec({"type": "movers"}), None, data))
+        page = report.render(document(), spec({"type": "movers"}), None, data)
+        self.assertIn("Scaled for launch", page)
+        self.assertNotIn("No reasons on record yet.", page)
+
+    def test_decisions_not_yet_on_the_bill_are_one_line_without_empty_columns(self):
+        data = {"records": [{"kind": "accepted", "what": "Keep it", "team": "web", "status": "Not on the bill yet", "expected_monthly": 0.0,
+                             "actual_monthly": None}] * 3, "totals": {}}
+        page = report.render(closed(), spec({"type": "decisions"}), None, data)
+        self.assertEqual(quiet(page), ["decisions"])
+        self.assertIn("3 accepted, none on the bill yet", page)
+        self.assertNotIn("Expected</th>", page)
+        self.assertNotIn("On the bill</th>", page)
+
+    def test_decisions_on_the_bill_keep_saved_and_avoided_apart(self):
+        data = {"records": [{"kind": "saved", "what": "Resize", "expected_monthly": 5.0, "actual_monthly": 4.0},
+                            {"kind": "avoided", "what": "Skip", "expected_monthly": 0.0, "actual_monthly": 0.0}],
+                "totals": {"saved_monthly": 4.0, "avoided_monthly": 120.0}}
+        page = report.render(closed(), spec({"type": "decisions"}), None, data)
+        self.assertEqual(cards(page), ["decisions"])
+        self.assertIn("Saved <b>$4.00</b> a month, proven by the bill.", page)
+        self.assertIn("Avoided <b>$120.00</b> a month, an estimate that's never added to Saved.", page)
+
+    def test_bill_text_stays_text(self):
+        doc = closed()
+        doc["facts"]["trends"]["by"]["service"].append(steady("<script>alert(1)</script>", 1.0))
+        doc["facts"]["trends"]["tags"]["Project"] = {"series": [steady('<img src=x onerror="alert(2)">', 10.0), steady("ok", 18.0)]}
+        data = {"records": [{"kind": "accepted", "what": "<b>bold</b>", "why": "</script><script>alert(3)</script>", "actual_monthly": None}]}
+        page = report.render(doc, spec({"type": "summary"}, {"type": "movers"}, {"type": "trend", "by": "service", "top": 8},
+                                       {"type": "trend", "by": "tag:Project"}, {"type": "decisions"}), None, data)
+        self.assertNotIn("<script>alert", page)
+        self.assertNotIn("<img src=x", page)
+        self.assertNotIn("<b>bold</b>", page)
+        self.assertEqual(page.count("<script"), 3)
+        self.assertIn("<script>alert(1)</script>", [s["name"] for c in charts_in(page) if c["kind"] == "bars" for s in c["cfg"]["series"]])
+
+    def test_a_masked_copy_says_so(self):
+        self.assertIn('<span class="dif-tag">Masked</span>', report.render(closed(), spec(), masked=True))
 
 
-class Charts(unittest.TestCase):
-    def test_labels_are_pushed_apart_and_keep_their_order(self):
-        placed = charts._spread([50.0, 51.0, 52.0], 13, 10, 200)
-        self.assertEqual(placed, sorted(placed))
-        self.assertTrue(all(b - a >= 13 for a, b in zip(placed, placed[1:])))
+class Upgrade(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        os.environ["DIF_HOME"] = self.home
 
-    def test_axis_covers_the_peak(self):
-        for peak in (0.01, 3.2, 16.62, 950, 120000):
-            self.assertGreaterEqual(charts._axis(peak)[0], peak)
+    def tearDown(self):
+        os.environ.pop("DIF_HOME", None)
+
+    def test_an_unedited_old_spec_moves_to_the_new_default(self):
+        old = subprocess.run(["git", "show", "57ad4b5:dif_devtools/assets/report.spec.json"], cwd=ROOT, capture_output=True, text=True).stdout
+        with open(config.path("report.spec.json"), "w") as fh:
+            fh.write(old)
+        with open(report.DEFAULT_SPEC) as fh:
+            self.assertEqual(report.load_spec(), json.load(fh))
+
+    def test_an_edited_spec_is_left_alone(self):
+        mine = {"sections": [{"type": "summary"}, {"type": "trend", "by": "service", "title": "Mine"}]}
+        config.write_json(mine, "report.spec.json")
+        self.assertEqual(report.load_spec(), mine)
+
+    def test_a_report_from_another_version_is_redrawn(self):
+        self.assertFalse(report.is_current())
+        with open(config.path("report.html"), "w") as fh:
+            fh.write(report.render(closed(), spec()).replace(f'content="{dif_devtools.__version__}"', 'content="0.3.1"'))
+        self.assertFalse(report.is_current())
+        with open(config.path("report.html"), "w") as fh:
+            fh.write(report.render(closed(), spec()))
+        self.assertTrue(report.is_current())
+
+
+class Display(unittest.TestCase):
+    def test_numbers_read_the_same_as_in_the_charts(self):
+        with open(os.path.join(ROOT, "tests", "formats.json"), encoding="utf-8") as fh:
+            cases = json.load(fh)
+        for case in cases:
+            sym = display.symbol(case.get("currency", "USD"))
+            args = list(case["args"])
+            if case["fn"] == "money":
+                got = display.money(args[0], sym, bool(args[1].get("exact")) if len(args) > 1 else False)
+            elif case["fn"] == "signed":
+                got = display.signed(args[0], sym)
+            else:
+                got = display.pct(*args)
+            self.assertEqual(got, case["want"], case)
 
 
 class Version(unittest.TestCase):
@@ -420,7 +618,8 @@ class Decisions(unittest.TestCase):
         self.add(date="2026-10-03")
         self.bill("2026-10-03", {"2026-10-03": 1.0})
         record = decisions.check()["records"][0]
-        self.assertEqual((record["status"], record["actual_monthly"], record["counted_monthly"]), ("Waiting for the bill", None, None))
+        self.assertEqual((record["status"], record["actual_monthly"], record["counted_monthly"]),
+                         ("Not on the bill yet: decided Oct 3, bill runs to Oct 3", None, None))
 
     def test_a_renamed_block_says_so_and_stops_counting(self):
         self.add(block="aws_db_instance.old")
@@ -432,7 +631,7 @@ class Decisions(unittest.TestCase):
         self.add()
         self.bill("2026-10-03", {}, addresses=())
         record = decisions.check()["records"][0]
-        self.assertEqual(record["status"], "Waiting for the bill")
+        self.assertEqual(record["status"], "No bill lines since Oct 1; reads at 30 days, Oct 31")
         self.assertEqual(record["key"], f"{os.path.join(self.repo, 'main.tf')}::aws_db_instance::db")
 
     def test_a_block_still_in_state_but_gone_from_the_code_is_not_found(self):

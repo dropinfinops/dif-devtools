@@ -252,7 +252,8 @@ async function showTalk(talk) {
 function agentRequest(talk) {
   if (talk.key === REPORT) {
     const rebuild = `Bash(${python()} ${devtools()} report*)`;
-    return { tools: [...chat.READ_ONLY, "Edit", "Bash"], allowed: [...chat.READ_ONLY, "Edit", rebuild], system: chat.reportRules(devtools(), python()) };
+    // Report chat runs in the DIF folder and may edit report.spec.json only. The agent CLI refuses any other file.
+    return { tools: [...chat.READ_ONLY, "Edit", "Bash"], allowed: [...chat.READ_ONLY, "Edit(./report.spec.json)", rebuild], system: chat.reportRules(devtools(), python()) };
   }
   return { tools: chat.READ_ONLY, allowed: chat.READ_ONLY, addDirs: [path.dirname(resolve(talk.key).file)], system: chat.BLOCK_RULES };
 }
@@ -529,7 +530,7 @@ function activate(context) {
   });
   billedMark = vscode.window.createTextEditorDecorationType(mark(CORAL, "rgba(224,122,95,0.09)"));
   newMark = vscode.window.createTextEditorDecorationType(mark(GREY, "rgba(140,142,151,0.07)"));
-  run(["init"]).then(() => run(["check"])).catch(() => {}).finally(() => { loadBlocks(); watch(context); });
+  run(["init"]).then(() => run(["check"])).then(() => run(["report", "--stale"])).catch(() => {}).finally(() => { loadBlocks(); watch(context); });
   const tf = { pattern: "**/*.tf" };
   const register = (name, fn) => vscode.commands.registerCommand(name, fn);
   let typing = null;

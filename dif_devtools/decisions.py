@@ -27,7 +27,7 @@ RECENT_DAYS = 14  # the facts keep this many days per resource
 FIELDS = ("kind", "what", "who", "team", "block", "file", "service", "date", "review", "baseline_monthly", "expected_monthly",
           "rejected_monthly", "reconfirmed")
 NUMBERS = ("baseline_monthly", "expected_monthly", "rejected_monthly")
-WAITING = "Waiting for the bill"
+NOT_YET = "Not on the bill yet"
 NOT_FOUND = "Block not found"
 UNREADABLE = "Can't read this record"
 DUPLICATE = "Another file holds this block, not counted"
@@ -229,6 +229,17 @@ def _actual_monthly(block: Dict[str, Any], decided: date, as_of: date) -> Option
     return round(block.get("effective_30d") or 0, 4) if (as_of - decided).days >= 30 else None
 
 
+def _day(day: date) -> str:
+    return f"{day:%b} {day.day}"
+
+
+def _not_yet(decided: date, as_of: date) -> str:
+    """Only billed days after the decision count. Say which day that is, and how far the bill reaches."""
+    if as_of <= decided:
+        return f"{NOT_YET}: decided {_day(decided)}, bill runs to {_day(as_of)}"
+    return f"No bill lines since {_day(decided)}; reads at 30 days, {_day(decided + timedelta(days=30))}"
+
+
 def _unread(r: Dict[str, Any], status: str) -> Dict[str, Any]:
     return dict(r, actual_monthly=None, months_held=0, counted_monthly=None, status=status)
 
@@ -240,7 +251,7 @@ def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date) -> Dict[str
     expected = r.get("expected_monthly")
     out = dict(r, actual_monthly=actual, months_held=held, counted_monthly=None)
     if actual is None:
-        return dict(out, status=WAITING)
+        return dict(out, status=_not_yet(decided, as_of))
     kind = r["kind"]
     if kind == "saved":
         over = expected is not None and actual > max(expected, 0.01) * TOLERANCE

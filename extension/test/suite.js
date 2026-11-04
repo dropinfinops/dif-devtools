@@ -105,6 +105,7 @@ async function run() {
   assert.ok(rendered.height > 1500, "the report drew inside the panel");
   assert.strictEqual(rendered.title, "Cloud spend");
   assert.ok(rendered.buttons > 0, "report rows have the Why? button");
+  assert.ok(rendered.charts > 0, "the report's own script drew its charts inside the panel");
 
   if (process.env.DIF_REAL_AGENT) {
     await vscode.commands.executeCommand("dif.recordAt", billed.key);

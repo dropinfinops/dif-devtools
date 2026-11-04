@@ -10,15 +10,21 @@ report. There's one button, Why?, and its target always says which button, which
 
 ## Changing the code
 
-- `python3 -m unittest discover -s tests` and `npm test` run everything. `npm run test:editor` runs inside VS Code.
+- `python3 -m unittest discover -s tests` and `npm test` run everything. `npm run test:page` drives the real report panel in
+  Chrome, and `npm run test:editor` runs inside VS Code.
 - Numbers come from `facts.json`, computed by code. Never let a model compute one or write one into a spec.
 - Read the facts and never import the engine. A missing fact is an engine change, a minor version bump.
-- Chart rules live in `dif_devtools/charts.py`, colours and type in `dif_devtools/theme.py`. Follow the DIF design
-  system: chart order is coral, charcoal, grey, teal, coral tint. A chart gets one axis and direct labels.
-- Report pages stay one file: no scripts, no network, fonts embedded.
+- The report follows the DIF data display, shared with Report Builder: `dif_devtools/assets/display/dif-display.css`
+  and `dif-display.js` (tokens, charts, colours, number formats). Change both products' copies together.
+  `dif_devtools/display.py` writes numbers exactly as the script does; `tests/formats.json` holds both to it.
+- The page leads with one figure, its change and one sentence. Every card has a sentence before its chart, and a section
+  with nothing to say is one quiet line. `report.py` decides which is which, in code.
+- Report pages stay one file: data, script, styles and fonts inline, no network. Python computes every number and
+  sentence; the script only draws.
 - State files can hold secrets. Read ids and types only, and never write state to disk.
 - Join a cost to the block that owns the id. Add a type to `NO_CHARGE_PREFIXES` if it only references one.
-- Chat at a block is read-only. Only report chat may edit, and only `report.spec.json`.
+- Chat at a block is read-only. Only report chat may edit, and only `report.spec.json`: its Edit permission names that file,
+  so the agent CLI refuses any other.
 - A decision is one file per block, named by `decisions.file_name`, with no date in the name and no version list. Git holds the history.
 - A model drafts words only (`kind`, `what`, `why`), and code drops anything else. Numbers come from the bill or the person. Code writes the
   file, after the person has seen the change and clicked OK, and refuses if the file moved since they reviewed it.

@@ -26,8 +26,9 @@ between commits shows what changed. A daily check compares each record with the 
   counting at its review date unless someone reconfirms it.
 - **Accepted:** this costs more, on purpose, and here's why.
 
-**A report:** one scroll, top to bottom, from a plain sentence down to 12-month trend lines by service, cloud, team,
-product and account. It's a single HTML file with no scripts and no network calls, plus a PDF, so it opens anywhere.
+**A report:** one scroll, top to bottom: one figure and what moved first, then 12 months by service, team, product
+and account. A section with nothing to say is one line, its chart a click away. It's a single HTML file, with its
+script, styles and fonts inside and no network calls, plus a PDF, so it opens anywhere.
 Every chart is checked to sum to the bill, and the page says so. Change it by asking your agent: it edits a small
 settings file and code redraws the page, so a model never touches a number. In the editor, you ask in the DIF panel.
 

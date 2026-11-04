@@ -2,7 +2,7 @@
   "name": "dif-devtools",
   "displayName": "DIF DevTools",
   "description": "Real billed cost on your Terraform blocks, a record of what was decided and why, and a report that builds itself.",
-  "version": "0.3.1",
+  "version": "0.4.2",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -151,8 +151,9 @@
     }
   },
   "scripts": {
-    "test": "node --test extension/test/lens.test.js extension/test/chat.test.js extension/test/record.test.js",
+    "test": "node --test extension/test/lens.test.js extension/test/chat.test.js extension/test/record.test.js tests/display.test.js",
     "test:editor": "node extension/test/run.js",
+    "test:page": "node tests/page.test.mjs",
     "package": "npx --yes @vscode/vsce@3.6.0 package --allow-missing-repository --no-dependencies"
   },
   "devDependencies": {

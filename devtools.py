@@ -52,6 +52,9 @@ def doctor() -> int:
 
 def report_command(args: argparse.Namespace) -> int:
     try:
+        if args.stale and report.is_current():
+            print("report is current")
+            return 0
         target = report.build()
         print(f"wrote {target}")
         if args.pdf:
@@ -93,6 +96,7 @@ def main() -> int:
     pull.add_argument("--no-pull", action="store_true", help="rebuild from the bills already on this machine")
     draw = sub.add_parser("report")
     draw.add_argument("--pdf", action="store_true")
+    draw.add_argument("--stale", action="store_true", help="only if report.html was drawn by another version")
     sub.add_parser("blocks")
     sub.add_parser("check")
     new = sub.add_parser("decide")

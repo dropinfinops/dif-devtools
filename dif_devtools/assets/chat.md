@@ -10,19 +10,21 @@ and shape the report. Work only inside this folder.
 1. Edit `report.spec.json`, and nothing else.
 2. Run `python3 {{DEVTOOLS}} report --pdf`.
 
-Sections appear in the order they're listed. Any section can have a `title`.
+The page opens with the summary, What moved and Worth a look, then trend cards, breakdown cards, and one line for
+each section with nothing to say. Within each part, sections keep the order they're listed in. Any section can have a
+`title`. Code decides whether a section is a card or one line; `"show": "card"` or `"show": "quiet"` pins it.
 
 | Section | Options | Shows |
 |---|---|---|
-| `summary` | | A plain sentence and four key numbers |
+| `summary` | | One figure, its change, one sentence and a few facts |
+| `movers` | `top`, `sort` (`change` or `now`) | What moved, with a Why? on each row and the reason if recorded |
+| `findings` | `top` | Checks that fired on this bill |
 | `history` | `months` | Monthly spend as bars |
-| `movers` | `top`, `sort` (`change` or `now`) | What moved this month, how, and why if recorded |
-| `decisions` | `top` | Saved, Avoided and Accepted, against the bill |
-| `trend` | `by`, `top` (up to 5), `cost` (`billed` or `effective`) | A trend line per name |
+| `daily` | `days` | Daily spend as bars |
 | `runrate` | | Average spend per day, by month |
 | `coverage` | `by` | The share of each month's spend with an owner |
-| `daily` | `days` | Daily spend as bars |
-| `findings` | `top` | Checks that fired on this bill |
+| `trend` | `by`, `top` (up to 8), `cost` (`billed` or `effective`) | Stacked bars per month, one colour per name |
+| `decisions` | `top` | Saved, Avoided and Accepted, against the bill |
 
 `by` is one of `service`, `cloud`, `account`, `region`, `category`, `team`, or `tag:<key>` such as `tag:Project`.
 
