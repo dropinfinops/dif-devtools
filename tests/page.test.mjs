@@ -1,10 +1,10 @@
-// The report as the editor shows it: the real report panel (extension/panel.js) in headless Chrome, the report inside it from
-// srcdoc, and clicks made the way a person makes them. The menu keeps the report in place, quiet rows open, only a person's click
-// sends a Why?, and nothing scrolls sideways at panel, tab or browser width.
+// The decisions report as the editor shows it: the real report panel (extension/panel.js) in headless Chrome, the report inside
+// it from srcdoc, and clicks made the way a person makes them. The menu keeps the report in place, a row opens to its fork,
+// only a person's click reaches the editor, and nothing scrolls sideways at panel, tab or browser width.
 //
 //   node tests/page.test.mjs [report.html]
 //
-// Without a path it draws a report from the unit tests' made-up bill. Needs Node 22 or later and Chrome, Edge or Chromium.
+// Without a path it draws a report from made-up decisions, one of each kind. Needs Node 22 or later and Chrome, Edge or Chromium.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -18,20 +18,38 @@ const browser = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 if (!browser) { console.log('skip: no Chrome, Edge or Chromium'); process.exit(0); }
 
 const FIXTURE = `
-import json, sys
-sys.path.insert(0, 'tests')
-import test_devtools as t
-from dif_devtools import report
-spec = json.load(open('dif_devtools/assets/report.spec.json'))
-spec['title'] = 'Cloud spend'
-spec['sections'] = [s for s in spec['sections'] if not s.get('by', '').startswith('tag:')]
-decided = {'records': [{'kind': 'accepted', 'what': 'Keep it', 'why': 'Needed for launch', 'team': 'web', 'status': 'Not on the bill yet',
-                        'expected_monthly': 0.0, 'actual_monthly': None}], 'totals': {}}
-sys.stdout.write(report.render(t.document(), spec, t.TEAMS, decided))
+import json, os, sys, tempfile
+home = tempfile.mkdtemp()
+os.environ['DIF_HOME'] = home
+sys.path.insert(0, '.')
+from dif_devtools import config, decisions, report
+repo = os.path.join(home, 'repo')
+os.makedirs(repo)
+open(os.path.join(repo, 'main.tf'), 'w').write(''.join('resource "aws_db_instance" "%s" {\\n}\\n' % n for n in 'abcdefg'))
+config.write_json({'stacks': [{'name': 'Platform', 'root': repo}]}, 'config.json')
+config.write_json({'as_of': '2026-10-31', 'source': {'currency': 'USD', 'providers': ['AWS']}}, 'facts.json')
+days = {'2026-10-%02d' % d: 1.0 for d in range(18, 32)}
+def block(name, now=30.0, before=30.0, **extra):
+    return dict({'address': 'aws_db_instance.' + name, 'stack': 'Platform', 'key': os.path.join(repo, 'main.tf') + '::aws_db_instance::' + name,
+                 'file': os.path.join(repo, 'main.tf'), 'line': 1 + 'abcdefg'.index(name) * 2, 'name': name, 'type': 'aws_db_instance', 'status': 'billed',
+                 'effective_30d': now, 'prior_30d': before, 'days': days, 'lines': []}, **extra)
+config.write_json({'window': {'from': '2026-10-02', 'to': '2026-10-31'}, 'blocks': [block(n) for n in 'abcd'] + [
+    block('e', now=412.0, before=316.0), block('f', now=0.1, before=0.6, last_day='2026-10-09'), block('g', now=0.1, before=0.5, last_day='2026-10-09')]}, 'blocks.json')
+folder = os.path.join(repo, 'decisions')
+base = {'who': 'Sam', 'team': 'core', 'file': 'main.tf', 'date': '2026-09-01', 'review': '2027-03-01'}
+decisions.write(folder, dict(base, kind='saved', what='Data volumes from gp2 to gp3', block='aws_db_instance.a', baseline_monthly=40.0, expected_monthly=30.0,
+                             instead='gp2, the setting it replaced', instead_source='Bill before the change', rejected_monthly=40.0), 'gp3 is cheaper at the same IOPS.')
+decisions.write(folder, dict(base, kind='avoided', what='Use Claude Haiku 4.5 for the chat', block='aws_db_instance.b', baseline_monthly=30.0, expected_monthly=30.0,
+                             instead='Claude Sonnet 4.5', instead_source='AWS price list, read Sep 1', instead_ratio=3.0, rejected_monthly=90.0), 'Haiku did fine in the evals.')
+decisions.write(folder, dict(base, kind='accepted', what='Production database to Multi-AZ', block='aws_db_instance.c', baseline_monthly=15.0, expected_monthly=30.0,
+                             instead='Single-AZ, the setting it replaced', instead_source='Bill before the change', rejected_monthly=15.0, why_by='dif'), 'Checkout <b>cannot</b> go down.')
+decisions.write(folder, dict(base, kind='avoided', what='Run batch jobs on Spot', block='aws_db_instance.d', review='2026-10-15', baseline_monthly=30.0,
+                             expected_monthly=30.0, rejected_monthly=95.0), 'Jobs retry.')
+sys.stdout.write(report.render(decisions.check()))
 `;
 const report = process.argv[2] ? readFileSync(resolve(process.argv[2]), 'utf8')
   : spawnSync('python3', ['-c', FIXTURE], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-if (!report.includes('dif-charts')) { console.log('FAIL no report to test'); process.exit(1); }
+if (!report.includes('dif-page')) { console.log('FAIL no report to test'); process.exit(1); }
 
 // The panel page exactly as the extension writes it, with a stand-in for the editor that keeps what the panel sends.
 const { reportPanel } = createRequire(import.meta.url)(join(root, 'extension', 'panel.js'));
@@ -84,7 +102,7 @@ const click = async (selector) => {
   await sleep(400);
 };
 const sent = (type) => run(`return (window.sent || []).filter((m) => m.type === ${JSON.stringify(type)}).length;`);
-const still = () => run(`return { url: d ? d.URL : '(gone)', report: !!(d && d.querySelector('.digest')) };`);
+const still = () => run(`return { url: d ? d.URL : '(gone)', report: !!(d && d.querySelector('#s-answer')) };`);
 
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); if (!ok) failed++; };
@@ -98,27 +116,39 @@ await run(`window.postMessage({ type: 'report', html: ${JSON.stringify(report)} 
 await sleep(1500);
 
 const drawn = await run(`return (window.sent || []).find((m) => m.type === 'rendered') || null;`);
-check('the report drew inside the panel, with its own script', drawn && drawn.charts > 0 && drawn.charts === drawn.plots, JSON.stringify(drawn));
-check('the panel marks it as in the editor, so Why? shows', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.go')).display !== 'none';`));
+check('the report drew inside the panel, with its own script', drawn && drawn.rows === 7 && drawn.actions > 0, JSON.stringify(drawn));
+check('the panel marks it as in the editor, so the row buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.acts .btn')).display !== 'none';`));
+check('every figure came from code: the strip says what decisions.json says', await run(`return [...d.querySelectorAll('.af .fig-l')].map((e) => e.textContent).join(' | ');`) === '$10.00 | ~$60.00 | +$15.00 | 2');
+check('an estimate is underlined wherever it appears', await run(`return d.querySelectorAll('.af .est').length === 1 && !!d.querySelector('#d-platform-aws-db-instance-b .dd .est');`));
+check('an expired estimate is struck through', await run(`return getComputedStyle(d.querySelector('details.dec.expired .dd')).textDecorationLine === 'line-through';`));
 
-// The menu jumps within the report, and opens a quiet row it points to.
-const quiet = await run(`const q = d.querySelector('details.quiet'); return q ? q.id : null;`);
-await click(`.dif-rail .nav-a[href="#${quiet}"]`);
+// A row opens to its fork, drawn at the row's width.
+await click('#d-platform-aws-db-instance-b > summary');
+check('a row opens to its fork', await run(`return d.querySelector('#d-platform-aws-db-instance-b').open && !!d.querySelector('#d-platform-aws-db-instance-b .fk svg');`));
+check('the fork says what never happened', await run(`return d.querySelector('#d-platform-aws-db-instance-b .fk .gp').textContent;`) === '~$60.00 never billed');
+check('the person\'s words stay words', await run(`const w = d.querySelector('#d-platform-aws-db-instance-c'); w.open = true; return !w.querySelector('b') && w.textContent.includes('Checkout <b>cannot</b> go down.');`));
+
+// The menu jumps within the report.
+await click('.dif-rail .nav-a[href="#s-acc"]');
 let where = await still();
 check('a rail link keeps the report in place', where.url === 'about:srcdoc' && where.report, where.url);
-check('it opens the quiet row and marks it', await run(`return d.getElementById(${JSON.stringify(quiet)}).open && d.querySelector('.dif-rail .nav-a[aria-current]')?.getAttribute('href') === '#${quiet}';`));
+check('it marks the section', await run(`return d.querySelector('.dif-rail .nav-a[aria-current]')?.getAttribute('href') === '#s-acc';`));
+await click('.af[data-jump="s-moves"]');
+where = await still();
+check('a figure in the strip jumps to its section and keeps the report', where.url === 'about:srcdoc' && where.report, where.url);
 
-// Only a person's click asks the agent.
-const before = await sent('why');
-await run(`d.querySelector('.go[data-why]').click(); return 1;`);
+// Only a person's click reaches the editor, and it names the row, never a file.
+const before = await sent('act');
+await run(`d.querySelector('[data-act]').click(); return 1;`);
 await sleep(300);
-check('a click made by a script sends nothing', (await sent('why')) === before);
-await inReport(`parent.postMessage({ type: 'pressWhy' }, '*')`);
+check('a click made by a script sends nothing', (await sent('act')) === before);
+await inReport(`parent.postMessage({ type: 'press', act: 'decide' }, '*')`);
 await sleep(300);
-check('an order posted by the report itself is ignored', (await sent('why')) === before);
-await click('.go[data-why]');
-const why = await run(`return (window.sent || []).filter((m) => m.type === 'why').pop() || null;`);
-check("a person's click sends the row", why && why.row && why.row.label && why.row.source, JSON.stringify(why && why.row));
+check('an order posted by the report itself is ignored', (await sent('act')) === before);
+await click('#m-platform-aws-db-instance-e > summary');
+await click('#m-platform-aws-db-instance-e .btn.pri');
+const act = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
+check("a person's click sends the action and the row", act && act.act === 'decide' && /^m-/.test(act.target) && !JSON.stringify(act).includes('/'), JSON.stringify(act));
 
 for (const w of [380, 760, 1280]) {
   await width(w);

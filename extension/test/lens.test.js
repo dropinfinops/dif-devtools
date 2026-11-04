@@ -55,10 +55,12 @@ test("the agent is told which button, resource and project, and not to pass gues
   for (const part of ["Why? button", "module.core.aws_kms_key.key", "Landing page", "/repo/main.tf:60", "/home/.dif/facts/brief.md", "apart from what you're inferring"]) assert.ok(text.includes(part), part);
 });
 
-test("the same button works on a report row, and sends the agent to the row's own numbers", () => {
-  const text = lens.whyReportPrompt({ label: "KMS", change: "+$0.04", window: "oct against sep", source: "trends.json" }, "Cloud spend");
-  for (const part of ["Why? button on KMS in Cloud spend", "the What moved table", "+$0.04, oct against sep", "facts/trends.json"]) assert.ok(text.includes(part), part);
-  assert.ok(!text.includes("month_movement"));
+test("the same button works on blocks that stopped billing together, and names each one", () => {
+  const target = { stack: "DIF platform", last_day: "2026-10-09", addresses: ["module.core.aws_kms_key.a", "module.core.aws_s3_bucket.b"] };
+  const text = lens.whyEventPrompt(target);
+  for (const part of ["Why? button on 2 blocks that stopped billing in DIF platform", "the decisions report", "2026-10-09", "module.core.aws_s3_bucket.b", "a guess"]) {
+    assert.ok(text.includes(part), part);
+  }
 });
 
 test("each line shows its prior 30 days, and a line that's gone isn't counted as billing", () => {
@@ -120,7 +122,7 @@ test("a record with no reachable block is told apart", () => {
 test("the agent sees what's on record and which settings changed", () => {
   const edits = [{ setting: "instance_class", term: "what rate", was: "\"db.t3.micro\"", now: "\"db.t3.small\"" }];
   const text = lens.recordPrompt({ ...block, stack: "Landing page" }, "/h", decided, edits);
-  for (const part of ["Record decision button", "On record: Accepted", "instance_class (what rate)", "db.t3.small", "Draft the decision now"]) assert.ok(text.includes(part), part);
+  for (const part of ["Decide button", "On record: Accepted", "instance_class (what rate)", "db.t3.small", "Draft the decision now"]) assert.ok(text.includes(part), part);
 });
 
 test("a billed block gets a label that names its cost", () => {

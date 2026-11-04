@@ -24,6 +24,7 @@ async function run() {
   const stack = process.env.DIF_TEST_STACK;
   const blocks = read("blocks.json").blocks.filter((b) => b.file.startsWith(stack + path.sep));
   const recorded = new Set(read("decisions.json").records.map((r) => r.key));
+  const said = read("decisions.json").lens || {};
   const billed = blocks.filter((b) => b.status === "billed" && b.effective_30d > 0 && !recorded.has(b.key))[0];
   const decided = blocks.find((b) => recorded.has(b.key));
   const extension = vscode.extensions.getExtension("dropinfinops.dif-devtools");
@@ -38,9 +39,11 @@ async function run() {
   }, "code lenses");
   const titles = lenses.filter((l) => l.range.start.line === billed.line - 1).map((l) => l.command && l.command.title);
   console.log("lenses on", billed.address, JSON.stringify(titles));
-  assert.ok(titles.some((t) => t && t.startsWith("DIF: $")), "cost lens on the billed block");
+  assert.ok(titles.some((t) => t && (t.startsWith("DIF: $") || t.startsWith("DIF · "))), "cost lens on the billed block");
   assert.ok(titles.includes("Why?"), "the one button");
-  assert.strictEqual(titles.includes("Record decision"), billed.bill_share_pct >= 1, "recording is offered at 1% of the bill and not below");
+  assert.strictEqual(titles.includes("Decide"), billed.bill_share_pct >= 1 || Boolean(said[billed.key]), "Decide is offered at 1% of the bill or on a move with no decision");
+  console.log("status bar:", api.statusText());
+  assert.ok(/^(DIF|\$\(circle-filled\) DIF · \d+ moves?, no decision)$/.test(api.statusText()), "the status bar is quiet, or counts what has no decision");
 
   const hover = await vscode.commands.executeCommand("vscode.executeHoverProvider", document.uri, new vscode.Position(billed.line - 1, 2));
   const text = hover.flatMap((h) => h.contents.map((c) => c.value || "")).join("\n");
@@ -54,15 +57,19 @@ async function run() {
     console.log("decision in hover:", words.split("\n").filter((l) => l.startsWith("**Accepted") || l.startsWith("**Saved") || l.startsWith("**Avoided"))[0]);
     assert.ok(/\*\*(Saved|Avoided|Accepted): /.test(words), "the hover shows the decision");
     assert.ok(words.includes("dif.openDecision"), "and links to its record");
+    const above = (await vscode.commands.executeCommand("vscode.executeCodeLensProvider", opened.uri, 20))
+      .filter((l) => l.range.start.line === decided.line - 1).map((l) => l.command && l.command.title);
+    console.log("lenses on", decided.address, JSON.stringify(above));
+    assert.ok(above[0].startsWith("DIF · ") && above.includes("Report"), "a decided block says what the decision did, and links to the report");
   }
 
-  const small = blocks.find((b) => b.status === "billed" && b.bill_share_pct < 1 && b.file === billed.file);
+  const small = blocks.find((b) => b.status === "billed" && b.bill_share_pct < 1 && b.file === billed.file && !said[b.key]);
   const offered = async (block) => {
     const found = await vscode.commands.executeCommand("vscode.executeCodeLensProvider", document.uri, 20);
-    return found.some((l) => l.range.start.line === block.line - 1 && l.command && l.command.title === "Record decision");
+    return found.some((l) => l.range.start.line === block.line - 1 && l.command && l.command.title === "Decide");
   };
   if (small) assert.strictEqual(await offered(small), false, `${small.address} is under 1% of the bill, so DIF stays quiet`);
-  const tunable = blocks.find((b) => b.type === "aws_lambda_function" && b.file === billed.file && b.bill_share_pct < 1);
+  const tunable = blocks.find((b) => b.type === "aws_lambda_function" && b.file === billed.file && b.bill_share_pct < 1 && !said[b.key]);
   assert.ok(tunable, "the stack under test has a small Lambda to edit");
   assert.strictEqual(await offered(tunable), false, "and DIF is quiet about it before the edit");
   const edit = new vscode.WorkspaceEdit();
@@ -102,29 +109,37 @@ async function run() {
   await vscode.commands.executeCommand("dif.openReport");
   const rendered = await until(() => api.seen.rendered, "report drawn in the panel");
   console.log("report panel:", JSON.stringify(rendered));
-  assert.ok(rendered.height > 1500, "the report drew inside the panel");
-  assert.strictEqual(rendered.title, "Cloud spend");
-  assert.ok(rendered.buttons > 0, "report rows have the Why? button");
-  assert.ok(rendered.charts > 0, "the report's own script drew its charts inside the panel");
+  assert.ok(rendered.height > 400, "the report drew inside the panel");
+  assert.strictEqual(rendered.title, "Decisions");
+  assert.ok(rendered.rows > 0, "the report's own script laid out its rows inside the panel");
+  assert.ok(rendered.actions > 0, "and their buttons, since it's in the editor");
 
   if (process.env.DIF_REAL_AGENT) {
     await vscode.commands.executeCommand("dif.recordAt", billed.key);
     await until(() => side().review, "the review card opens");
-    await until(() => !talk.busy, "the real model's draft", 240);
+    // A turn is done when the model has answered what was last said and code has written its card line under the reply.
+    const lastYou = () => [...talk.messages].reverse().find((m) => m.role === "you");
+    const said = () => [...talk.messages].reverse().find((m) => m.role === "dif").text;
+    const answered = (text) => () => !talk.busy && lastYou() && lastYou().text.includes(text) && talk.messages[talk.messages.length - 1].role === "card";
+    await until(answered("Decide"), "the real model's draft", 240);
     const review = talk.review;
-    const said = () => talk.messages[talk.messages.length - 1].text;
     console.log("button draft:", JSON.stringify(review.fields), "\nreply:", said(), "\nnote:", review.note);
     assert.ok(review.fields.what, "the real model drafted what");
     assert.ok(!said().includes("```"), "the draft doesn't show as raw text");
     await api.toSide({ ask: "Work out from the Terraform why this block exists." });
-    await until(() => !talk.busy && talk.messages[talk.messages.length - 2].text.includes("Work out"), "the model works out the why", 240);
+    await until(answered("Work out"), "the model works out the why", 240);
     console.log("worked out:", JSON.stringify(review.fields.why), "\nreply:", said());
     assert.ok(review.fields.why.length > 20, "asking for the why fills it, with no click");
     await api.toSide({ ask: "Keep it. We need this domain for the launch." });
-    await until(() => !talk.busy && talk.messages[talk.messages.length - 2].text.includes("launch"), "the reason reaches the model", 240);
+    await until(answered("launch"), "the reason reaches the model", 240);
     console.log("after the reason:", JSON.stringify(review.fields), "\nreply:", said());
-    assert.ok(review.fields.kind, "the model chose a kind from what the person said");
-    assert.strictEqual(review.fields.expected, String(billed.effective_30d), "the number is code's, not the model's");
+    assert.ok(review.fields.kind, "a kind is in the card, from code's direction or what the person said");
+    assert.ok(!("expected" in review.fields), "the card has no figure for anyone to fill");
+    const replies = talk.messages.filter((m) => m.role === "dif").slice(1).map((m) => m.text);
+    console.log("questions per reply:", JSON.stringify(replies.map((t) => (t.match(/\?/g) || []).length)));
+    assert.ok(replies.every((t) => (t.match(/\?/g) || []).length <= 1), "the model asks one question at most");
+    console.log("card lines:", JSON.stringify(side().cardLines));
+    assert.ok(side().cardLines.length >= 3, "code writes the card line after every reply");
     await until(() => side().review && side().ok && side().diff.includes("kind:"), "the change is on screen and OK is live");
     console.log("statuses:", JSON.stringify([...api.seen.statuses]));
     await api.toSide({ press: "cancel" });
@@ -133,12 +148,14 @@ async function run() {
   }
 
   const log = () => fs.readFileSync(process.env.DIF_FAKE_LOG, "utf8");
-  await api.whyPanel();
-  await until(() => log().includes("What moved table"), "the report's Why? reached the agent");
-  await until(() => side().target && side().target.endsWith("Cloud spend"), "the panel moved to the report");
-  console.log("report target:", side().target);
+  const asked = log().trim().split("\n").length;
+  await api.press("why");
+  await until(() => log().trim().split("\n").length > asked, "a report row's Why? reached the agent");
+  await until(() => side().target && side().target.startsWith("Why? · ") && !side().status, "the panel moved to that row");
+  console.log("report row target:", side().target);
+  await vscode.commands.executeCommand("dif.ask");
   const report = api.talks.get("report");
-  await until(() => !report.busy, "report reply");
+  await until(() => report && !report.busy, "report chat is free");
   await api.toSide({ ask: "Add a chart" });
   await until(() => log().includes("Add a chart"), "report chat reached the agent");
   await until(() => !report.busy, "report chat reply");
@@ -149,8 +166,8 @@ async function run() {
   assert.ok(calls[0][1].includes(billed.address) && calls[0][1].includes(billed.stack), "the agent is told the resource and project");
   assert.strictEqual(calls[0][calls[0].indexOf("--tools") + 1], "Read,Grep,Glob", "block chat is read-only");
   assert.ok(calls[1].includes("--resume") && calls[1].includes("fake-session"), "follow-up resumes");
-  assert.ok(calls[3].join(" ").includes("Edit"), "report chat can edit the spec");
-  assert.ok(calls[3].join(" ").includes("report*"), "and rebuild the report");
+  const chart = calls.find((c) => c.join(" ").includes("Add a chart"));
+  assert.strictEqual(chart[chart.indexOf("--tools") + 1], "Read,Grep,Glob", "report chat reads and never edits");
   console.log("agent calls checked:", calls.length);
 
   const written = path.join(stack, "decisions", `${billed.address.replace(/\[[^\]]*\]/g, "").replace(/[^A-Za-z0-9_-]+/g, "-")}.md`);
@@ -158,12 +175,15 @@ async function run() {
   try {
     await vscode.commands.executeCommand("dif.recordAt", billed.key);
     await until(() => side().review, "the review card opens");
-    assert.strictEqual(side().target, `Record decision · ${billed.address} · ${billed.stack}`, "the header names the button");
-    assert.ok(log().split("\n").slice(-2)[0].includes("Draft the decision"), "the button asks for a draft");
-    assert.strictEqual(side().expected, String(billed.effective_30d), "the exact number is prefilled");
+    assert.strictEqual(side().target, `Decide · ${billed.address} · ${billed.stack}`, "the header names the button");
+    await until(() => side().now && side().now.includes("/mo on the bill"), "code fills what it costs now, before any model");
+    console.log("card says:", side().instead, "/", side().now);
+    await until(() => log().split("\n").slice(-2)[0].includes("Draft the decision"), "the button asks for a draft");
     assert.strictEqual(side().reviewDate, require("../record").reviewDefault(), "the review date arrives filled in");
-    assert.strictEqual(side().okLabel, "Record decision", "the button says what it does");
-    await until(() => side().ok, "the model's draft fills the card and OK wakes up");
+    assert.strictEqual(side().okLabel, "Record", "the button says what it does");
+    await until(() => side().ok, "the model's draft fills the card and Record wakes up");
+    console.log("card line:", side().cardLines.slice(-1)[0]);
+    assert.ok(side().cardLines.slice(-1)[0].startsWith("In the card: Accepted · Keep this block as it is."), "code says what's in the card after the reply");
     console.log("draft diff:", side().diff.slice(0, 220));
     assert.ok(side().diff.includes("Keep this block as it is"), "the change is shown before OK");
     assert.ok(!side().diff.includes("999"), "a number from the model is dropped");
@@ -195,6 +215,8 @@ async function run() {
     assert.ok(saved.includes("Worth keeping for launch, again.") && saved.includes(`baseline_monthly: ${billed.effective_30d}`), "the file holds what was reviewed");
     assert.ok(!side().review, "the card closes");
     await until(() => side().decisions >= (decided ? 2 : 1), "the list picks it up");
+    const written_ = fs.readFileSync(written, "utf8");
+    assert.ok(!/expected_monthly: 999/.test(written_), "no figure from the model reached the file");
 
     await until(async () => {
       const again = await vscode.commands.executeCommand("vscode.executeHoverProvider", document.uri, new vscode.Position(billed.line - 1, 2));
@@ -214,6 +236,13 @@ async function run() {
     await api.toSide({ press: "cancel" });
     await until(() => !side().review, "cancel closes the card");
     assert.ok(!fs.readFileSync(written, "utf8").includes("It was worth it."), "cancel writes nothing");
+
+    await until(() => api.seen.rendered && api.seen.rendered.rows > 0, "the report redrew");
+    await api.press("change");
+    await until(() => side().review && side().target.startsWith("Change · "), "Change on a report row opens the card on that decision");
+    console.log("change from the report:", side().target);
+    await api.toSide({ press: "cancel" });
+    await until(() => !side().review, "Not a decision closes it, writing nothing");
 
     await vscode.commands.executeCommand("dif.recordAt", billed.key);
     await until(() => side().review && !talk.busy, "the card opens again");

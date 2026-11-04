@@ -1,8 +1,8 @@
 {
   "name": "dif-devtools",
   "displayName": "DIF DevTools",
-  "description": "Real billed cost on your Terraform blocks, a record of what was decided and why, and a report that builds itself.",
-  "version": "0.4.2",
+  "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
+  "version": "0.4.3",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -44,16 +44,16 @@
       },
       {
         "command": "dif.ask",
-        "title": "DIF: Ask About This Bill",
+        "title": "DIF: Ask About These Decisions",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "dif.recordDecision",
-        "title": "DIF: Record a Decision"
+        "title": "DIF: Decide"
       },
       {
         "command": "dif.recordAt",
-        "title": "DIF: Record Decision Here"
+        "title": "DIF: Decide Here"
       },
       {
         "command": "dif.whyAt",

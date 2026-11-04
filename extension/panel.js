@@ -1,4 +1,4 @@
-// The report panel: the report itself, unchanged, in a frame. Its own scripts draw the charts. Chat about it is in the DIF panel on the right.
+// The report panel: the decisions report itself, unchanged, in a frame. Its own scripts draw the rows. Chat is in the DIF panel on the right.
 // A frame written from srcdoc keeps this panel's content policy, so the report's inline scripts get this panel's nonce, and nothing else runs.
 
 function reportPanel(nonce) {
@@ -9,7 +9,7 @@ function reportPanel(nonce) {
 body{background:#FAF6F1}
 iframe{display:block;width:100%;height:100%;border:0;background:#FAF6F1}
 </style></head><body>
-<iframe id="report" sandbox="allow-same-origin allow-scripts" title="Cloud spend report"></iframe>
+<iframe id="report" sandbox="allow-same-origin allow-scripts" title="Decisions report"></iframe>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 const frame = document.getElementById('report');
@@ -19,16 +19,17 @@ frame.addEventListener('load', () => {
   if (!d || !d.body || !d.body.childElementCount) return;
   d.documentElement.classList.add('in-editor');
   d.addEventListener('click', (e) => {
-    // Only a person's click asks the agent. A click made by a script in the page isn't trusted, so it's ignored.
-    const target = e.isTrusted && e.target.closest && e.target.closest('[data-why]');
-    if (target) vscode.postMessage({ type: 'why', row: JSON.parse(target.dataset.why) });
+    // Only a person's click reaches the editor. A click made by a script in the page isn't trusted, so it's ignored.
+    // A row's button names the action and the row, never a file: the editor looks the row up in its own decisions.json.
+    const button = e.isTrusted && e.target.closest && e.target.closest('[data-act]');
+    if (button) vscode.postMessage(Object.assign({ type: 'act' }, JSON.parse(button.dataset.act)));
   });
-  vscode.postMessage({ type: 'rendered', title: d.title, height: d.documentElement.scrollHeight, buttons: d.querySelectorAll('[data-why]').length,
-    charts: d.querySelectorAll('.dif-plot svg').length, plots: d.querySelectorAll('.dif-plot').length });
+  vscode.postMessage({ type: 'rendered', title: d.title, height: d.documentElement.scrollHeight, rows: d.querySelectorAll('details.dec').length,
+    forks: d.querySelectorAll('.fk svg').length, actions: d.querySelectorAll('[data-act]').length });
 });
 window.addEventListener('message', (e) => {
   // Orders come from the editor, never from the report itself. A script written into report.html could still reach this
-  // panel deliberately; the most it can do is ask the agent a Why?, and that agent can only read, edit the spec and redraw.
+  // panel deliberately; the most it can do is open the card or a chat on one of its own rows, and nothing is written without a person's OK.
   if (e.source === frame.contentWindow) return;
   const m = e.data;
   if (m.type === 'report') {
@@ -36,8 +37,16 @@ window.addEventListener('message', (e) => {
     frame.addEventListener('load', function again() { frame.removeEventListener('load', again); if (frame.contentDocument) frame.contentDocument.documentElement.scrollTop = top; });
     frame.srcdoc = m.html.replace(/<script(?=[\\s>])/g, '<script nonce="' + nonce + '"');
   }
-  // The editor test asks for the first row's Why? from the extension side, since a scripted click in the page is ignored.
-  if (m.type === 'pressWhy') { const b = frame.contentDocument.querySelector('[data-why]'); if (b) vscode.postMessage({ type: 'why', row: JSON.parse(b.dataset.why) }); }
+  // Report in the editor opens the page at a block's row.
+  if (m.type === 'reveal') {
+    const row = frame.contentDocument && frame.contentDocument.getElementById(m.id);
+    if (row) { row.open = true; row.scrollIntoView({ block: 'start' }); }
+  }
+  // The editor test presses a row's button from the extension side, since a scripted click in the page is ignored.
+  if (m.type === 'press') {
+    const b = [...frame.contentDocument.querySelectorAll('[data-act]')].find((x) => JSON.parse(x.dataset.act).act === m.act);
+    if (b) vscode.postMessage(Object.assign({ type: 'act' }, JSON.parse(b.dataset.act)));
+  }
 });
 vscode.postMessage({ type: 'ready' });
 </script></body></html>`;

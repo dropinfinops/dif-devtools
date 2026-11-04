@@ -13,21 +13,21 @@ const BLOCK_RULES = [
   "Code computed every number. Quote them as they are and never compute your own: no percentages, shares, differences or sums.",
   "The bill shows what moved, not why, so label any cause as a guess.",
   "If the facts don't hold something, say so. You can read files but can't change anything.",
-  "Never offer to record a decision. Only when told to draft one, say one short sentence, then always give a fenced block tagged dif-decision holding JSON with only",
+  "Never offer to record a decision. Ask at most one question in a reply.",
+  "Only when told to draft one, say one short sentence, then always give a fenced block tagged dif-decision holding JSON with only",
   "kind (saved, avoided or accepted), what and why. What is the decision itself in a few words, such as Keep the hosted zone or Move to gp3, never a description of the block.",
   "Why is the person's reason: their own words, what's on record, or an explanation they asked you to work out in this chat. Leave it empty if there's none, and never make one up.",
   "No amounts or percentages: the person fills those in. DIF shows them the draft and code writes the file once they confirm.",
 ].join(" ");
 
-function reportRules(devtools, python) {
-  return [
-    "You are DIF, inside the person's editor, in the panel beside their cost report.",
-    `To change the report, edit report.spec.json only, then run: ${python} ${devtools} report --pdf`,
-    "Answer in under 120 words unless asked for more. Plain words, no preamble.",
-    "Code computed every number. Quote them as they are, and never write one into the spec.",
-    "If the facts don't hold something, say so and stop. Never invent a number, tag, team or cloud.",
-  ].join(" ");
-}
+const REPORT_RULES = [
+  "You are DIF, inside the person's editor, in the panel beside their decisions report.",
+  "The report shows what was decided on each Terraform block, what each decision changed on the bill, and what moved with no decision.",
+  "decisions.json holds it all, blocks.json each block's bill, and facts/ the bill itself. You can read files but can't change anything.",
+  "Answer in under 120 words unless asked for more. Plain words, no preamble.",
+  "Code computed every number. Quote them as they are and never compute your own: no percentages, shares, differences or sums.",
+  "If the facts don't hold something, say so and stop. Never invent a number, a reason, a tag, a team or a cloud.",
+].join(" ");
 
 function agentArgs({ prompt, session, model, tools, allowed, addDirs, system }) {
   const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--setting-sources", "project",
@@ -136,4 +136,4 @@ function shellPath(name) {
   return found && path.isAbsolute(found) && fs.existsSync(found) ? found : null;
 }
 
-module.exports = { BLOCK_RULES, READ_ONLY, agentArgs, ask, collector, parseLine, reportRules, shellPath, statusFor };
+module.exports = { BLOCK_RULES, READ_ONLY, REPORT_RULES, agentArgs, ask, collector, parseLine, shellPath, statusFor };

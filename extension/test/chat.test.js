@@ -54,6 +54,7 @@ test("the rules forbid invented numbers, and a draft is words only", () => {
   assert.ok(chat.BLOCK_RULES.includes("never compute"));
   assert.ok(chat.BLOCK_RULES.includes("No amounts or percentages"));
   assert.ok(chat.BLOCK_RULES.includes("Never offer to record"));
-  assert.ok(chat.reportRules("/d.py", "python3").includes("Never invent a number"));
-  assert.ok(chat.reportRules("/d.py", "python3").includes("report.spec.json only"));
+  assert.ok(chat.BLOCK_RULES.includes("Ask at most one question"));
+  assert.ok(chat.REPORT_RULES.includes("Never invent a number"));
+  assert.ok(chat.REPORT_RULES.includes("can't change anything"));
 });

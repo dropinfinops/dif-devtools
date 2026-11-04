@@ -17,12 +17,15 @@ const PANEL = "difReport";
 const SIDE_VIEW = "dif.panel";
 const REPORT = "report";
 const CORAL = "#E07A5F";
+// What a person pressed, not what they said. Their own words are everything else they typed into the chat.
+const PRESSED = new Set(["Why?", "Decide", "Change", "Reconfirm", "Record decision"]);
 const GREY = "#8C8E97";
 const STREAM_MS = 120;
 const COMMIT_MS = 15000;
 
 let index = new Map();
 let records = [];
+let checked = { lens: {}, targets: {}, status: null, alternatives: {} };
 let stacks = [];
 let costSettings = {};
 let asOf = null;
@@ -88,15 +91,31 @@ function loadBlocks() {
   const data = readHome("blocks.json");
   asOf = data ? data.as_of : null;
   for (const block of data ? data.blocks : []) index.set(block.key, block);
-  records = (readHome("decisions.json") || { records: [] }).records;
+  const found = readHome("decisions.json") || { records: [] };
+  records = found.records || [];
+  checked = { lens: found.lens || {}, targets: found.targets || {}, status: found.status || null, alternatives: found.alternatives || {} };
   stacks = (readHome("config.json") || {}).stacks || [];
   lensChanged.fire();
-  if (statusItem) {
-    statusItem.text = asOf ? `dif_ ${asOf}` : "dif_ no bill yet";
-    statusItem.tooltip = asOf ? `Bill facts through ${asOf}. Open the report.` : "Run DIF: Update From the Bill";
-  }
+  showStatus();
   vscode.window.visibleTextEditors.forEach(decorate);
   push();
+}
+
+// Quiet until it matters: plain DIF when everything that moved has a decision, and a coral dot with the count when something hasn't.
+function showStatus() {
+  if (!statusItem) return;
+  const none = checked.status ? checked.status.none : 0;
+  statusItem.text = none ? `$(circle-filled) DIF · ${none} ${none === 1 ? "move" : "moves"}, no decision` : "DIF";
+  statusItem.color = none ? CORAL : undefined;
+  statusItem.tooltip = asOf ? `Bill through ${asOf}. Open the decisions report.` : "No bill yet. Run DIF: Update From the Bill.";
+}
+
+// The report row for a block, so Report in the editor opens the page at it.
+function rowFor(key) {
+  return Object.keys(checked.targets).find((id) => {
+    const t = checked.targets[id];
+    return t.key === key || (t.keys || []).includes(key);
+  });
 }
 
 function recordFor(key) {
@@ -167,14 +186,27 @@ const codeLenses = {
     if (!index.size) return [];
     const edits = await editsIn(document);
     const out = [];
-    for (const { found, key, block } of blocksIn(document)) {
+    for (const { found, key, block, decision } of blocksIn(document)) {
+      const range = new vscode.Range(found.line, 0, found.line, 0);
+      const said = checked.lens[key];
+      const why = new vscode.CodeLens(range, { title: "Why?", command: "dif.whyAt", arguments: [key], tooltip: "Ask why, in the DIF panel" });
+      const decide = new vscode.CodeLens(range, { title: "Decide", command: "dif.recordAt", arguments: [key], tooltip: "Record a decision on this block" });
+      // A decided block says what the decision did; a block that moved with nothing on record says so. Both come from the daily check.
+      if (said && decision) {
+        out.push(new vscode.CodeLens(range, { title: `DIF · ${said}`, command: "dif.whyAt", arguments: [key] }), why,
+          new vscode.CodeLens(range, { title: "Report", command: "dif.openReport", arguments: [rowFor(key)] }));
+        continue;
+      }
+      if (said) {
+        out.push(new vscode.CodeLens(range, { title: `DIF · ${said}`, command: "dif.whyAt", arguments: [key] }), decide, why);
+        continue;
+      }
       const label = lens.title(block);
       const offer = record.shouldOffer(block, edits.get(key));
       if (!label && !offer) continue;
-      const range = new vscode.Range(found.line, 0, found.line, 0);
       if (label) out.push(new vscode.CodeLens(range, { title: label, command: "dif.whyAt", arguments: [key] }));
-      out.push(new vscode.CodeLens(range, { title: "Why?", command: "dif.whyAt", arguments: [key], tooltip: "Ask why, in the DIF panel" }));
-      if (offer) out.push(new vscode.CodeLens(range, { title: "Record decision", command: "dif.recordAt", arguments: [key] }));
+      out.push(why);
+      if (offer) out.push(decide);
     }
     return out;
   },
@@ -187,6 +219,7 @@ const hovers = {
     const edits = (await editsIn(document)).get(here.key);
     if (here.block && here.block.status === "no_charge" && !here.decision && !edits) return null;
     const parts = [here.block && here.block.status === "billed" ? lens.terms(here.block) : lens.seed(resolve(here.key))];
+    if (checked.alternatives[here.key]) parts.push(`_${checked.alternatives[here.key]}_`);
     if (here.decision) parts.push(lens.decisionHover(here.decision));
     if (edits) parts.push(lens.editsHover(edits));
     const actions = lens.hoverActions(here.key, { offer: record.shouldOffer(here.block, edits), record: here.decision });
@@ -209,14 +242,14 @@ function blockTalk(key) {
 }
 
 function reportTalk(target) {
-  const talk = conversation(REPORT, () => ({ target: { button: "Ask", resource: "The report", project: reportTitle() || "Cloud spend" } }));
+  const talk = conversation(REPORT, () => ({ target: { button: "Ask", resource: "The decisions report", project: "Decisions" } }));
   if (target) talk.target = target;
   return talk;
 }
 
 function decisionRow(r) {
   const found = Boolean(r.key) && !lens.isLost(r);
-  return { key: r.key, path: r.path, found, block: r.block || path.basename(r.path), what: r.what, label: lens.decisionLabel(r) };
+  return { key: r.key, path: r.path, found, block: r.block || path.basename(r.path), what: r.what, label: checked.lens[r.key] || lens.decisionLabel(r) };
 }
 
 function sideState() {
@@ -226,9 +259,10 @@ function sideState() {
   const review = talk && talk.review;
   return {
     type: "state", target: talk ? talk.target : null, link: talk ? talk.link : null, busy: Boolean(talk && talk.busy), status: talk ? talk.status : "",
-    scope: inProject ? `Decisions in ${talk.target.project}` : "All decisions", decisions: rows,
-    messages: talk ? talk.messages.map((m) => ({ role: m.role, html: toHtml(m.text || "…") })) : [],
+    scope: inProject ? `Decisions in ${talk.target.project}` : "All decisions", decisions: rows, totals: checked.status,
+    messages: talk ? talk.messages.map((m) => (m.role === "card" ? m : { role: m.role, html: toHtml(m.text || "…") })) : [],
     review: review && { id: review.id, fields: review.fields, form: review.form, seq: review.seq, saving: review.saving, isNew: !recordFor(talk.key), bad: review.bad,
+      fork: review.fork, reconfirm: review.reconfirm,
       ready: Boolean(review.plan) && !review.note, diff: review.plan ? record.diffHtml(review.plan.before, review.plan.after) : "",
       note: review.note || (review.plan && review.plan.ignored ? "Git ignores this file, so it won't be committed. Check the repo's .gitignore." : null) },
   };
@@ -251,22 +285,39 @@ async function showTalk(talk) {
 
 function agentRequest(talk) {
   if (talk.key === REPORT) {
-    const rebuild = `Bash(${python()} ${devtools()} report*)`;
-    // Report chat runs in the DIF folder and may edit report.spec.json only. The agent CLI refuses any other file.
-    return { tools: [...chat.READ_ONLY, "Edit", "Bash"], allowed: [...chat.READ_ONLY, "Edit(./report.spec.json)", rebuild], system: chat.reportRules(devtools(), python()) };
+    // Report chat runs in the DIF folder and can read, never change: the page has nothing to configure.
+    return { tools: chat.READ_ONLY, allowed: chat.READ_ONLY, system: chat.REPORT_RULES };
   }
   return { tools: chat.READ_ONLY, allowed: chat.READ_ONLY, addDirs: [path.dirname(resolve(talk.key).file)], system: chat.BLOCK_RULES };
 }
 
 function theirWords(talk) {
-  return talk.messages.filter((m) => m.role === "you").map((m) => m.text).join("\n");
+  return talk.messages.filter((m) => m.role === "you" && !PRESSED.has(m.text) && !m.text.startsWith("Why? · ")).map((m) => m.text).join("\n");
+}
+
+// The line under a reply while the card is open: what's in it and what's missing, written by code from the card itself.
+function cardLine(talk) {
+  const review = talk.review;
+  if (!review) return;
+  const line = record.inCard(review.fields, !review.fork || review.fork.can_avoid !== false);
+  talk.messages.push({ role: "card", text: line.text, missing: line.missing, ready: line.missing === "Ready to record." });
+}
+
+function extras(talk) {
+  const review = talk.review;
+  // A reason the model wrote, when the person typed nothing of their own, is flagged on the report until they confirm or rewrite it.
+  const whyBy = review.fields.why.trim() && !review.touched.has("why") && !theirWords(talk).trim() ? "dif" : "";
+  return { edit: review.edit, whyBy, reconfirm: review.reconfirm };
 }
 
 function takeDraft(talk, draft) {
   const review = talk.review;
   if (!review || !draft) return;
   for (const [name, value] of Object.entries(draft)) {
-    if (!review.touched.has(name)) review.fields[name] = name === "kind" ? value : record.scrub(value, theirWords(talk), record.blockFigures(resolve(talk.key)));
+    if (review.touched.has(name)) continue;
+    // The kind follows the direction of the cost when code knows it. The model's guess only fills a kind code couldn't tell.
+    if (name === "kind" && (review.fork && review.fork.suggested || (value === "avoided" && review.fork && review.fork.can_avoid === false))) continue;
+    review.fields[name] = name === "kind" ? value : record.scrub(value, theirWords(talk), record.blockFigures(resolve(talk.key)));
   }
   review.form += 1;
   preview(talk);
@@ -298,6 +349,7 @@ async function send(talk, question, prompt) {
     const { clean, draft } = record.parseDraft(result.text);
     reply.text = clean || (draft ? "Here's a draft. Check it below." : result.text);
     takeDraft(talk, draft);
+    cardLine(talk);
   } catch (error) {
     reply.text = `Couldn't reach the agent: ${error.message}`;
   } finally {
@@ -322,11 +374,11 @@ async function preview(talk) {
   if (!review) return;
   review.ticket += 1;
   const ticket = review.ticket;
-  const unfit = record.problem(review.fields);
+  const unfit = record.problem(review.fields, !review.fork || review.fork.can_avoid !== false);
   try {
     review.note = unfit && unfit.text;
     review.bad = unfit && unfit.field;
-    review.plan = unfit ? null : JSON.parse(await run([...record.decideArgs(resolve(talk.key), review.fields), "--preview"]));
+    review.plan = unfit ? null : JSON.parse(await run([...record.decideArgs(resolve(talk.key), review.fields, extras(talk)), "--preview"]));
   } catch (error) {
     review.plan = null;
     review.note = error.message;
@@ -334,7 +386,9 @@ async function preview(talk) {
   if (ticket === review.ticket) push();
 }
 
-function openReview(talk) {
+// The card. Both sides of the decision come from code first (devtools.py fork): the option not taken and what it costs now.
+// The kind is preselected from that direction for the person to confirm. A reconfirm keeps the decision and asks for the next review date.
+async function openReview(talk, { edit = null, reconfirm = false } = {}) {
   if (talk.review) return;
   const block = resolve(talk.key);
   if (!stackOf(block.file)) {
@@ -342,20 +396,36 @@ function openReview(talk) {
     return;
   }
   reviews += 1;
-  talk.review = { id: reviews, fields: record.seed(block, recordFor(talk.key)), form: 0, seq: 0, ticket: 0, touched: new Set(), plan: null, note: null, saving: false };
-  preview(talk);
+  const existing = recordFor(talk.key);
+  const fields = record.seed(block, existing);
+  if (reconfirm) fields.review = "";
+  const review = { id: reviews, fields, form: 0, seq: 0, ticket: 0, touched: new Set(), plan: null, note: null, saving: false, edit, reconfirm, fork: { loading: true } };
+  talk.review = review;
+  push();
+  try {
+    review.fork = JSON.parse(await run(record.forkArgs(block, edit)));
+  } catch (error) {
+    review.fork = { can_avoid: false, now: `Couldn't work out the cost: ${error.message}` };
+  }
+  if (!existing && review.fork.suggested && !review.touched.has("kind")) review.fields.kind = review.fork.suggested;
+  review.form += 1;
+  await preview(talk);
 }
 
-async function recordAt(key) {
+// Decide drafts a new decision with the model, from the bill and the edit. Change and Reconfirm open the card on what's on record,
+// with no model call: the person changes what they want, or says it in the chat.
+async function recordAt(key, how = "Decide") {
   const talk = blockTalk(key);
   const block = resolve(key);
-  talk.target = lens.blockTarget(block, "Record decision");
-  openReview(talk);
-  await showTalk(talk);
-  if (!talk.review) return;
+  talk.target = lens.blockTarget(block, how);
+  if (talk.review && how !== "Decide") talk.review = null;
   const document = await vscode.workspace.openTextDocument(block.file);
   const edits = (await editsIn(document)).get(key);
-  await send(talk, "Record decision", lens.recordPrompt(block, home(), recordFor(key), edits));
+  const opening = openReview(talk, { edit: record.replaced(edits), reconfirm: how === "Reconfirm" });
+  await showTalk(talk);
+  await opening;
+  if (!talk.review || how !== "Decide" || recordFor(key)) return push();
+  await send(talk, "Decide", lens.recordPrompt(block, home(), recordFor(key), edits));
 }
 
 async function reviewChange(talk, message) {
@@ -381,7 +451,7 @@ async function reviewOk(talk, message) {
   push();
   let written;
   try {
-    written = (await run([...record.decideArgs(resolve(talk.key), review.fields), `--reviewed=${review.plan.sha}`])).trim();
+    written = (await run([...record.decideArgs(resolve(talk.key), review.fields, extras(talk)), `--reviewed=${review.plan.sha}`])).trim();
   } catch (error) {
     review.saving = false;
     talk.messages.push({ role: "dif", text: `Nothing was written. ${error.message}` });
@@ -402,7 +472,10 @@ async function typed(text) {
     talk.messages.push({ role: "you", text }, { role: "dif", text: "A decision belongs to a block. Press Why? on the block, then say record this." });
     return push();
   }
-  openReview(talk);
+  if (!talk.review) {
+    const document = await vscode.workspace.openTextDocument(resolve(talk.key).file);
+    await openReview(talk, { edit: record.replaced((await editsIn(document)).get(talk.key)) });
+  }
   if (!talk.review) return push();
   const asked = talk.session ? text : lens.firstMessage(resolve(talk.key), home(), text, recordFor(talk.key));
   return send(talk, text, lens.draftRequest(asked));
@@ -436,6 +509,7 @@ function hear(message) {
   if (message.type === "reviewChange" && talk) reviewChange(talk, message);
   if (message.type === "reviewOk" && talk) reviewOk(talk, message);
   if (message.type === "reviewCancel" && talk) { talk.review = null; push(); }
+  if (message.type === "openReport") openReport();
 }
 
 const sideView = {
@@ -456,20 +530,32 @@ function reportHtml() {
   }
 }
 
-function reportTitle() {
-  const found = /<title>([^<]*)<\/title>/.exec(reportHtml());
-  return found ? found[1] : undefined;
+
+// A button on a report row. The page names the row; the row's block comes from this machine's decisions.json, never from the page.
+async function act(message) {
+  const target = checked.targets[message.target];
+  if (!target) return;
+  if (message.act === "why" && target.kind === "event") {
+    const talk = reportTalk(lens.eventTarget(target));
+    await showTalk(talk);
+    return send(talk, `Why? · ${target.stack}`, lens.whyEventPrompt(target));
+  }
+  if (!target.key) return;
+  if (message.act === "open") return goToBlock(target.key);
+  if (message.act === "why") return whyAt(target.key);
+  if (message.act === "decide") return recordAt(target.key, "Decide");
+  if (message.act === "change") return recordAt(target.key, "Change");
+  if (message.act === "reconfirm") return recordAt(target.key, "Reconfirm");
 }
 
-async function whyReport(row) {
-  const talk = reportTalk(lens.reportTarget(row, reportTitle()));
-  await showTalk(talk);
-  await send(talk, `Why? · ${row.label}`, lens.whyReportPrompt(row, reportTitle()));
-}
+let reveal = null;
 
-function openReport() {
+// Opens the report, at a row when one is named: the editor's Report link lands on that block's decision.
+function openReport(row) {
+  reveal = typeof row === "string" ? row : null;
   if (panel) {
     panel.reveal();
+    if (reveal) panel.webview.postMessage({ type: "reveal", id: reveal });
     return panel;
   }
   panel = vscode.window.createWebviewPanel(PANEL, "DIF report", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
@@ -477,8 +563,12 @@ function openReport() {
   panel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"));
   panel.webview.onDidReceiveMessage((message) => {
     if (message.type === "ready") panel.webview.postMessage({ type: "report", html: reportHtml() });
-    if (message.type === "why") whyReport(message.row);
-    if (message.type === "rendered") seen.rendered = message;
+    if (message.type === "act") act(message);
+    if (message.type === "rendered") {
+      seen.rendered = message;
+      if (reveal) panel.webview.postMessage({ type: "reveal", id: reveal });
+      reveal = null;
+    }
   });
   panel.onDidDispose(() => { panel = null; seen.rendered = null; });
   return panel;
@@ -489,7 +579,7 @@ function watch(context) {
   if (!fs.existsSync(folder)) return;
   let timer = null;
   const watcher = fs.watch(folder, (_, name) => {
-    if (!["report.html", "blocks.json", "decisions.json"].includes(name)) return;
+    if (!["report.html", "blocks.json", "decisions.json", "prices.json"].includes(name)) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       loadBlocks();
@@ -580,7 +670,8 @@ function activate(context) {
   return {
     talks, seen,
     toSide: (message) => side && side.webview.postMessage({ type: "test", ...message }),
-    whyPanel: () => panel && panel.webview.postMessage({ type: "pressWhy" }),
+    press: (which) => panel && panel.webview.postMessage({ type: "press", act: which }),
+    statusText: () => statusItem && statusItem.text,
   };
 }
 

@@ -54,38 +54,53 @@ test("the review date arrives filled in, 90 days out, so there's nothing to type
   assert.strictEqual(record.seed({}, { kind: "saved", what: "x", why: "y", review: "2027-05-05" }).review, "2027-05-05");
 });
 
-test("the number prefills exactly, and the block's words come from the block", () => {
+test("the card has nothing for a person to type a number into, and its words come from the block", () => {
   const fields = record.seed({ type: "aws_s3_bucket", name: "tfstate", effective_30d: 0.000915 }, null);
-  assert.strictEqual(fields.expected, "0.000915");
+  assert.deepStrictEqual(Object.keys(fields), ["kind", "what", "why", "review"]);
   assert.strictEqual(fields.what, "Change aws_s3_bucket.tfstate");
-  assert.strictEqual(record.seed({ type: "a", name: "b" }, null).expected, "");
 });
 
-test("the card says what's stopping OK, and in which field", () => {
-  const good = { kind: "saved", what: "x", why: "y", expected: "1.5", rejected: "", review: "2027-01-31" };
+test("the card says what's stopping Record, and in which field", () => {
+  const good = { kind: "saved", what: "x", why: "y", review: "2027-01-31" };
   assert.strictEqual(record.problem(good), null);
   assert.deepStrictEqual(record.problem({ ...good, review: "" }), { field: "review", text: "Pick a review date." });
   assert.strictEqual(record.problem({ ...good, why: " " }).field, "why");
-  assert.strictEqual(record.problem({ ...good, kind: "avoided" }).field, "rejected");
+  assert.strictEqual(record.problem({ ...good, kind: "avoided" }, false).field, "kind");
+  assert.strictEqual(record.problem({ ...good, kind: "avoided" }, true), null);
 });
 
 test("what's on record comes back into the card", () => {
   const fields = record.seed({ effective_30d: 5 }, { kind: "avoided", what: "Skip it", why: "Too big", expected_monthly: 0, rejected_monthly: 120, review: "2027-01-31" });
-  assert.deepStrictEqual(fields, { kind: "avoided", what: "Skip it", why: "Too big", expected: "0", rejected: "120", review: "2027-01-31" });
+  assert.deepStrictEqual(fields, { kind: "avoided", what: "Skip it", why: "Too big", review: "2027-01-31" });
 });
 
 test("the card refuses what code can't write", () => {
-  const good = { kind: "saved", what: "x", why: "y", expected: "1.5", rejected: "", review: "2027-01-31" };
-  assert.strictEqual(record.problem(good), null);
+  const good = { kind: "saved", what: "x", why: "y", review: "2027-01-31" };
   assert.ok(record.problem({ ...good, kind: "" }).text.includes("Pick"));
-  assert.ok(record.problem({ ...good, expected: "lots" }).text.includes("number"));
   assert.ok(record.problem({ ...good, why: `Saves ${record.REMOVED}` }).text.includes("Replace"));
 });
 
-test("a value starting with a dash can't read as a flag, and the exact number goes through", () => {
-  const args = record.decideArgs({ file: "/r/main.tf", address: "aws_x.y", effective_30d: 0.000915 }, { kind: "accepted", what: "-weird", why: "because", expected: "0.000915", rejected: "", review: "" });
-  assert.ok(args.includes("--what=-weird") && args.includes("--baseline=0.000915") && args.includes("--expected=0.000915"));
-  assert.ok(!args.some((a) => a.startsWith("--rejected")));
+test("after each reply, code says what's in the card and what's missing", () => {
+  const line = record.inCard({ kind: "avoided", what: "Use Claude Haiku 4.5 for the chat", why: "Fine in evals", review: "" });
+  assert.deepStrictEqual(line, { text: "In the card: Avoided · Use Claude Haiku 4.5 for the chat.", missing: "Missing: review date" });
+  assert.strictEqual(record.inCard({ kind: "saved", what: "x", why: "y", review: "2027-01-31" }).missing, "Ready to record.");
+  assert.strictEqual(record.inCard({ kind: "", what: "", why: "", review: "2027-01-31" }).missing, "Missing: kind, what, why");
+  assert.strictEqual(record.inCard({ kind: "avoided", what: "x", why: "y", review: "2027-01-31" }, false).missing, "Missing: kind");
+});
+
+test("no figure goes to the command, and a value starting with a dash can't read as a flag", () => {
+  const args = record.decideArgs({ file: "/r/main.tf", address: "aws_x.y", effective_30d: 0.000915 }, { kind: "accepted", what: "-weird", why: "because", review: "" });
+  assert.ok(args.includes("--what=-weird"));
+  assert.ok(!args.some((a) => /^--(baseline|expected|rejected)/.test(a)));
+  const more = record.decideArgs({ file: "/r/main.tf", address: "aws_x.y" }, { kind: "saved", what: "gp3", why: "cheaper", review: "" },
+    { edit: { setting: "type", was: '"gp2"', now: '"gp3"' }, whyBy: "dif", reconfirm: true });
+  assert.deepStrictEqual(more.slice(-5), ["--edit=type", '--was="gp2"', '--now="gp3"', "--why-by=dif", "--reconfirm"]);
+});
+
+test("the setting an edit replaced names the option not taken; a new block or an added setting doesn't", () => {
+  assert.deepStrictEqual(record.replaced([{ setting: "a new block", was: null, now: "added" }, { setting: "type", was: '"gp2"', now: '"gp3"' }]), { setting: "type", was: '"gp2"', now: '"gp3"' });
+  assert.strictEqual(record.replaced([{ setting: "iops", was: null, now: "3000" }]), null);
+  assert.strictEqual(record.replaced(undefined), null);
 });
 
 test("the change shows only what moved", () => {

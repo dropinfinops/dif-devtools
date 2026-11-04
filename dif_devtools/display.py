@@ -3,8 +3,8 @@ The DIF data display, the part Python needs: numbers written exactly as `money`,
 assets/display/dif-display.js, and the stylesheet, script and fonts a page embeds so it opens with no network.
 
 The page's sentences are written here and its charts are drawn by the script, so both must print a number the same
-way. tests/formats.json holds them to the same answers. The two display files are shared with Report Builder: change
-both copies together.
+way. tests/formats.json holds them to the same answers. The display files, and the decision row
+in dif-decisions.css and .js, are shared with Report Builder: change every copy together.
 """
 import base64
 import math
@@ -79,8 +79,9 @@ def stylesheet() -> str:
              ("JetBrains Mono", "jetbrains-mono.woff2", "400 500"))
     fonts = "".join(f"@font-face{{font-family:'{family}';font-weight:{weight};font-style:normal;font-display:swap;"
                     f"src:url(data:font/woff2;base64,{_font(file)}) format('woff2')}}" for family, file, weight in faces)
-    return fonts + read_asset("display", "dif-display.css")
+    return fonts + read_asset("display", "dif-display.css") + read_asset("display", "dif-decisions.css")
 
 
 def script() -> str:
-    return read_asset("display", "dif-display.js")
+    """The display, then the decision row, which is shared on its own so Report Builder and Core can carry it too."""
+    return read_asset("display", "dif-display.js") + "\n" + read_asset("display", "dif-decisions.js")

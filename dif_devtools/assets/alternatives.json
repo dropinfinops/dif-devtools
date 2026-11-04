@@ -1,0 +1,43 @@
+{
+  "max_age_days": 30,
+  "rules": [
+    {
+      "name": "Claude model",
+      "match": "service",
+      "pattern": "^Claude (?P<v>.+) \\(Amazon Bedrock Edition\\)$",
+      "service_code": "AmazonBedrockFoundationModels",
+      "product": "Claude {} (Amazon Bedrock Edition)",
+      "swap": {
+        "Haiku 4.5": "Sonnet 4.5",
+        "Sonnet 4.5": "Haiku 4.5",
+        "Sonnet 4.6": "Haiku 4.5",
+        "Sonnet 4": "Haiku 4.5",
+        "Opus 4.6": "Sonnet 4.6",
+        "Opus 4.5": "Sonnet 4.5",
+        "Opus 4.1": "Sonnet 4.5",
+        "3.7 Sonnet": "Haiku 4.5",
+        "3.5 Haiku": "Haiku 4.5",
+        "3 Haiku": "Haiku 4.5"
+      },
+      "label": "Claude {}"
+    },
+    {
+      "name": "EBS volume type",
+      "match": "usage_type",
+      "pattern": "VolumeUsage\\.(?P<v>gp2|gp3)$",
+      "service_code": "AmazonEC2",
+      "swap": {"gp2": "gp3", "gp3": "gp2"},
+      "free_on_other": "VolumeP-(IOPS|Throughput)\\.gp3$",
+      "label": "{}"
+    },
+    {
+      "name": "Lambda architecture",
+      "match": "usage_type",
+      "pattern": "Lambda-GB-Second(?P<v>-ARM|)$",
+      "service_code": "AWSLambda",
+      "swap": {"": "-ARM", "-ARM": ""},
+      "names": {"": "x86", "-ARM": "Arm"},
+      "label": "{} (Lambda)"
+    }
+  ]
+}

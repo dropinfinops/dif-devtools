@@ -125,8 +125,9 @@ function blockTarget(block, button = "Why?") {
   return { button, resource: block.address || `${block.type}.${block.name}`, project: block.stack || block.project || "this project", where };
 }
 
-function reportTarget(row, title) {
-  return { button: "Why?", resource: row.label, project: title || "Cloud spend report", where: "the What moved table" };
+// A row on the decisions report for blocks that stopped billing together: the stack, and how many blocks.
+function eventTarget(target) {
+  return { button: "Why?", resource: `${target.addresses.length} blocks that stopped billing`, project: target.stack, where: "the decisions report" };
 }
 
 function targetLabel(target) {
@@ -172,12 +173,14 @@ function editsSaid(edits) {
 }
 
 function recordPrompt(block, home, record, edits) {
-  return [pressed(blockTarget(block, "Record decision")), context(block, home, record), ...editsSaid(edits), "", DRAFT].join("\n");
+  return [pressed(blockTarget(block, "Decide")), context(block, home, record), ...editsSaid(edits), "", DRAFT].join("\n");
 }
 
-function whyReportPrompt(row, title) {
-  const source = row.source || "month_movement.json";
-  return `${pressed(reportTarget(row, title))}\nIt moved ${row.change}, ${row.window || "against the period before"}. That row comes from facts/${source}. Read facts/brief.md, facts/${source} and decisions.json.\n\n${WHY}`;
+function whyEventPrompt(target) {
+  const list = target.addresses.map((a) => `- ${a}`).join("\n");
+  return `${pressed(eventTarget(target))}\nThese blocks in ${target.stack} all stopped billing on ${target.last_day}, and nothing is on record for them:\n${list}\n`
+    + "blocks.json holds each block's bill, and facts/resources.json its resources and days. Say what the bill shows about when and how they stopped. "
+    + "Whether someone took them down on purpose is a guess: say so.";
 }
 
 function firstMessage(block, home, question, record) {
@@ -204,12 +207,12 @@ function editsHover(edits) {
 function hoverActions(key, { offer = false, record = null } = {}) {
   const args = encodeURIComponent(JSON.stringify([key]));
   const actions = [`[**Why?**](command:dif.whyAt?${args})`];
-  if (offer) actions.push(`[Record decision](command:dif.recordAt?${args})`);
+  if (offer) actions.push(`[Decide](command:dif.recordAt?${args})`);
   if (record) actions.push(`[Open record](command:dif.openDecision?${encodeURIComponent(JSON.stringify([record.path]))})`);
   return `\n\n${actions.join(" · ")}`;
 }
 
 module.exports = {
-  blockKey, blockTarget, decisionHover, decisionLabel, draftRequest, editsHover, findBlocks, firstMessage, hoverActions, isLost, marker, money, recordPrompt, reportTarget, seed, signed,
-  targetLabel, terms, title, whyPrompt, whyReportPrompt,
+  blockKey, blockTarget, decisionHover, decisionLabel, draftRequest, editsHover, eventTarget, findBlocks, firstMessage, hoverActions, isLost, marker, money, recordPrompt, seed, signed,
+  targetLabel, terms, title, whyEventPrompt, whyPrompt,
 };

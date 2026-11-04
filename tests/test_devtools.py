@@ -15,305 +15,280 @@ from datetime import date, timedelta
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import dif_devtools  # noqa: E402
-from dif_devtools import blocks, config, decisions, display, report  # noqa: E402
+from dif_devtools import blocks, card, config, decisions, display, page, prices, report  # noqa: E402
 
-MONTHS = [f"2025-{m:02d}" for m in range(10, 13)] + [f"2026-{m:02d}" for m in range(1, 11)]
-
-
-def _series(name, value):
-    values = [value] * len(MONTHS)
-    return {"name": name, "values": values, "effective": values}
+BEDROCK = "Claude Haiku 4.5 (Amazon Bedrock Edition)"
+SONNET = "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+TOKENS = ("USE1-MP:USE1_InputTokenCount-Units", "USE1-MP:USE1_OutputTokenCount-Units")
 
 
-def document(partial=True, as_of="2026-10-09"):
-    names = ["AmazonEC2", "AmazonS3", "awskms", "AmazonRDS", "AWSLambda", "AmazonSNS", "AmazonSQS"]
-    services = [_series(n, 1.0 + i) for i, n in enumerate(names)]
-    total = [sum(s["values"][i] for s in services) for i in range(len(MONTHS))]
-    return {
-        "as_of": as_of, "source": {"currency": "USD", "providers": ["AWS"]},
-        "facts": {
-            "trends": {"months": MONTHS, "partial_month": MONTHS[-1] if partial else None, "total": total, "total_effective": total,
-                       "by": {"service": services, "cloud": [{"name": "AWS", "values": total, "effective": total}],
-                              "account": [{"name": "dev", "values": total, "effective": total}]},
-                       "tags": {"Team": {"tagged_share_pct": 50.0, "series": [_series("payments", 10.0), _series("(no tag)", total[0] - 10.0)]}}},
-            "account_summary": {"daily_trend": [{"date": "2026-10-01", "cost": 1.0}, {"date": "2026-10-02", "cost": 2.0}]},
-            "month_movement": {"change": 5.0, "total_before": 10.0, "total_now": 15.0, "window": {"current_from": "2026-10-01"},
-                               "services": [{"service": "AmazonEC2", "cost_now": 10.0, "cost_before": 5.0, "change": 5.0, "usage_types": [{"kind": "more usage"}]}]} if partial else {"services": []},
-            "forecast": {"month_to_date_actual": 15.0, "days_elapsed_this_month": 9, "projected_calendar_month_end": 50.0, "confidence": "medium", "projected_next_30d": 40.0},
-            "findings": [],
-        },
-    }
+def line(usage_type, cost, quantity=1.0):
+    return {"usage_type": usage_type, "unit": "u", "quantity": quantity, "cost": cost, "effective_cost": cost, "days_billed": 30, "rate": cost / quantity,
+            "quantity_prior": 0.0, "effective_prior": 0.0, "monthly": False}
 
 
-def spec(*sections):
-    return {"title": "Test", "sections": list(sections)}
+def chat_block(**extra):
+    """A Bedrock profile on Haiku 4.5: $1.10 of input and $5.50 of output a month, at Haiku's list prices."""
+    return dict({"address": "aws_bedrock_inference_profile.chat", "stack": "s", "key": "main.tf::aws_bedrock_inference_profile::chat", "file": "main.tf",
+                 "line": 1, "name": "chat", "type": "aws_bedrock_inference_profile", "status": "billed", "service": BEDROCK, "effective_30d": 6.6,
+                 "prior_30d": 6.6, "days": {}, "lines": [line(TOKENS[0], 1.1), line(TOKENS[1], 5.5)]}, **extra)
 
 
-def closed():
-    """A closed October: every service steady, so nothing moved."""
-    return document(partial=False, as_of="2026-10-31")
+def list_prices(extra=None):
+    rates = {(BEDROCK, TOKENS[0]): 1.1, (BEDROCK, TOKENS[1]): 5.5, (SONNET, TOKENS[0]): 3.3, (SONNET, TOKENS[1]): 16.5,
+             (None, "EBS:VolumeUsage.gp3"): 0.08, (None, "EBS:VolumeUsage.gp2"): 0.10}
+    rates.update(extra or {})
+    calls = []
+
+    def get(need, profile):
+        calls.append(need)
+        filters = dict(need[1])
+        return rates.get((filters.get("servicename"), filters["usagetype"]))
+    return get, calls
 
 
-def charts_in(page):
-    found = re.search(r'<script type="application/json" id="dif-charts">(.*?)</script>', page)
-    return json.loads(found.group(1))["charts"]
+class Home(unittest.TestCase):
+    """A DIF folder of its own, and one stack with a decisions/ folder."""
 
-
-def quiet(page):
-    return re.findall(r'<details class="quiet" id="([^"]+)"', page)
-
-
-def cards(page):
-    return re.findall(r'<section class="card" id="([^"]+)"', page)
-
-
-def steady(name, value, last=None):
-    values = [value] * len(MONTHS)
-    if last is not None:
-        values[-1] = last
-    return {"name": name, "values": values, "effective": values}
-
-
-TEAMS = {"series": [steady("web", 10.0), steady("platform", 18.0)]}
-
-
-class Report(unittest.TestCase):
-    def test_a_page_is_one_portable_file(self):
-        page = report.render(document(), spec({"type": "summary"}, {"type": "history"}, {"type": "trend", "by": "service"}))
-        self.assertNotIn("<script src", page)
-        self.assertNotIn("<link", page)
-        self.assertEqual([u for u in re.findall(r'https?://[^"\')\s]+', page) if "w3.org" not in u], [])
-        self.assertIn("window.DIF=", page)
-
-    def test_every_chart_gets_its_numbers_from_code(self):
-        page = report.render(document(), spec({"type": "history"}, {"type": "trend", "by": "service"}))
-        history, service = [c["cfg"] for c in charts_in(page) if c["kind"] == "bars"]
-        self.assertEqual(history["series"][0]["values"], document()["facts"]["trends"]["total"][-13:])
-        self.assertEqual(len(service["series"]), 6)
-
-    def test_folding_keeps_every_month_summing_to_the_bill(self):
-        ctx = report.Context(document())
-        folded = report._fold(ctx, ctx.trends["by"]["service"], 5)
-        self.assertEqual(len(folded), 6)
-        self.assertEqual(folded[-1]["kind"], "other")
-        for i, total in enumerate(ctx.totals):
-            self.assertAlmostEqual(sum(s["values"][i] for s in folded), total, places=3)
-
-    def test_credits_reach_the_chart_as_they_are(self):
-        doc = closed()
-        doc["facts"]["trends"]["by"]["service"].append(steady("AWSSupport", -2.0))
-        page = report.render(doc, spec({"type": "trend", "by": "service", "top": 8}))
-        self.assertIn(-2.0, [v for s in charts_in(page)[0]["cfg"]["series"] for v in s["values"]])
-
-    def test_only_twelve_full_months_plus_the_one_in_progress(self):
-        ctx = report.Context(document())
-        self.assertEqual(len(ctx.months), 13)
-        self.assertEqual(ctx.months[ctx.last_full], "2026-09")
-        done = report.Context(closed())
-        self.assertEqual(len(done.months), 12)
-        self.assertEqual(done.months[done.last_full], "2026-10")
-
-    def test_a_month_in_progress_is_drawn_lighter_and_isnt_the_focus(self):
-        cfg = charts_in(report.render(document(), spec({"type": "trend", "by": "cloud"})))[0]["cfg"]
-        self.assertEqual((cfg["partial"], cfg["focus"]), (12, 11))
-        cfg = charts_in(report.render(closed(), spec({"type": "trend", "by": "cloud"})))[0]["cfg"]
-        self.assertEqual((cfg["partial"], cfg["focus"]), (None, 11))
-
-    def test_the_month_in_progress_is_the_monthly_bar_in_focus(self):
-        page = report.render(document(), spec({"type": "history"}, {"type": "runrate"}))
-        history, rate = [c["cfg"] for c in charts_in(page)]
-        self.assertEqual((history["focus"], history["partial"]), (12, 12))
-        self.assertIn(12, history["caps"])
-        self.assertEqual(rate["focus"], 12)
-        self.assertIn("Oct so far <b>$28.00</b>.", page)
-        done = charts_in(report.render(closed(), spec({"type": "history"})))[0]["cfg"]
-        self.assertEqual((done["focus"], done["partial"]), (11, None))
-
-    def test_the_page_opens_with_one_figure_its_change_and_a_sentence(self):
-        page = report.render(closed(), spec({"type": "summary"}, {"type": "movers"}))
-        self.assertLess(page.index('class="digest"'), page.index('class="fig-xl"'))
-        self.assertIn("October 2026 · last full month", page)
-        self.assertIn("flat on Sep", page)
-        self.assertIn("October closed flat.", page)
-        self.assertNotIn("0 days in", page)
-
-    def test_a_month_in_progress_compares_the_same_days(self):
-        page = report.render(document(), spec({"type": "summary"}))
-        self.assertIn("9 days in", page)
-        self.assertIn("on the same days in Sep", page)
-
-    def test_no_zeros_as_content(self):
-        doc = closed()
-        doc["facts"]["forecast"] = {}
-        page = report.render(doc, spec({"type": "summary"}, {"type": "decisions"}))
-        self.assertNotIn("Next 30 days", page)
-        self.assertNotIn('<span class="q-v">$0.00', page)
-        self.assertIn("None recorded yet", page)
-
-    def test_a_daily_level_that_holds_is_said_once(self):
-        doc = closed()
-        doc["facts"]["account_summary"]["daily_trend"] = [{"date": f"2026-10-{d:02d}", "cost": 0.7 if d < 10 else 0.0134} for d in range(1, 32)]
-        page = report.render(doc, spec({"type": "summary"}, {"type": "daily"}))
-        self.assertIn("Daily spend fell to $0.01 a day from Oct 10 and has held there.", page)
-        self.assertIn("From <b>Oct 10</b>, spend held at <b>$0.01</b> a day.", page)
-
-    def test_monthly_charges_dont_break_a_daily_level(self):
-        doc = closed()
-        doc["as_of"] = "2026-11-02"
-        days = [(f"2026-10-{d:02d}", 0.7 if d < 10 else 0.0134) for d in range(4, 32)] + [("2026-11-01", 0.584), ("2026-11-02", 0.0139)]
-        doc["facts"]["account_summary"]["daily_trend"] = [{"date": d, "cost": c} for d, c in days]
-        doc["facts"]["monthly_charges"] = [{"service": "AmazonRoute53", "day_of_month": 1, "last_amount": 0.5}]
-        page = report.render(doc, spec({"type": "daily"}))
-        self.assertIn("From <b>Oct 10</b>, spend held at <b>$0.01</b> a day, apart from monthly charges on Nov 1 ($0.58).", page)
-        del doc["facts"]["monthly_charges"]
-        self.assertNotIn("spend held at", report.render(doc, spec({"type": "daily"})))
-
-    def test_it_says_when_every_chart_sums_to_the_bill(self):
-        self.assertIn("Reconciled", report.render(document(), spec()))
-
-    def test_it_says_when_one_does_not(self):
-        broken = document()
-        broken["facts"]["trends"]["by"]["cloud"][0] = {"name": "AWS", "values": [0.0] * len(MONTHS), "effective": [0.0] * len(MONTHS)}
-        self.assertIn("Doesn't reconcile", report.render(broken, spec()))
-
-    def test_asking_for_something_the_bill_lacks_is_an_error_not_a_chart(self):
-        with self.assertRaises(report.SpecError):
-            report.render(document(), spec({"type": "trend", "by": "tag:Nope"}))
-        with self.assertRaises(report.SpecError):
-            report.render(document(), spec({"type": "trend", "by": "azure"}))
-        with self.assertRaises(report.SpecError):
-            report.render(document(), spec({"type": "sparkle"}))
-
-    def test_team_uses_ownership_when_it_exists(self):
-        page = report.render(closed(), spec({"type": "trend", "by": "team"}), TEAMS)
-        self.assertEqual([s["name"] for s in charts_in(page)[0]["cfg"]["series"]], ["platform", "web"])
-
-    def test_names_are_written_as_the_data_has_them(self):
-        page = report.render(closed(), spec({"type": "trend", "by": "team"}), TEAMS)
-        self.assertIn("<b>platform</b> was largest", page)
-
-    def test_one_cloud_is_one_line(self):
-        page = report.render(closed(), spec({"type": "trend", "by": "cloud", "title": "Spend by cloud"}))
-        self.assertEqual(quiet(page), ["cloud"])
-        self.assertIn('<span class="q-n">Cloud</span><span class="q-t">AWS only</span>', page)
-
-    def test_service_and_team_are_cards_even_when_steady(self):
-        page = report.render(closed(), spec({"type": "trend", "by": "service"}, {"type": "trend", "by": "team"}), TEAMS)
-        self.assertEqual(cards(page), ["service", "team"])
-
-    def test_a_breakdown_that_repeats_another_says_so_in_one_line(self):
-        doc = closed()
-        doc["facts"]["trends"]["tags"]["Project"] = {"series": [steady("site", 10.0), steady("dropinfinops", 18.0)]}
-        page = report.render(doc, spec({"type": "trend", "by": "team"}, {"type": "trend", "by": "tag:Project", "title": "Spend by product"}), TEAMS)
-        self.assertEqual(quiet(page), ["product"])
-        self.assertIn("dropinfinops largest; same split as team", page)
-
-    def test_a_breakdown_that_moved_is_a_card(self):
-        doc = closed()
-        doc["facts"]["trends"]["tags"]["Project"] = {"series": [steady("site", 10.0, last=20.0), steady("dropinfinops", 8.0)]}
-        self.assertEqual(cards(report.render(doc, spec({"type": "trend", "by": "tag:Project"}))), ["project"])
-
-    def test_a_spec_can_pin_a_section_either_way(self):
-        page = report.render(closed(), spec({"type": "trend", "by": "cloud", "show": "card"}, {"type": "trend", "by": "service", "show": "quiet"}))
-        self.assertEqual((cards(page), quiet(page)), (["cloud"], ["service"]))
-
-    def test_tag_values_that_mean_the_same_are_flagged(self):
-        doc = closed()
-        doc["facts"]["trends"]["tags"]["Environment"] = {"series": [steady("dev", 17.0), steady("prod", 10.0), steady("production", 1.0)]}
-        self.assertIn("prod and production are both in use", report.render(doc, spec({"type": "trend", "by": "tag:Environment"})))
-
-    def test_a_steady_run_rate_is_one_line(self):
-        page = report.render(closed(), spec({"type": "runrate"}))
-        self.assertEqual(quiet(page), ["rate"])
-
-    def test_movers_without_reasons_get_one_note(self):
-        page = report.render(document(), spec({"type": "movers"}))
-        self.assertIn("No reasons on record yet.", page)
-        self.assertNotIn("No reason on record<", page)
-
-    def test_the_why_button_only_shows_inside_the_editor(self):
-        page = report.render(document(), spec({"type": "movers"}))
-        self.assertIn("data-why=", page)
-        self.assertIn(".go[data-why]{display:none}", page)
-        self.assertIn(".in-editor .go[data-why]{display:inline-block}", page)
-
-    def test_the_why_button_names_the_file_its_row_came_from(self):
-        october = closed()
-        october["facts"]["trends"]["by"]["service"][0]["values"][-1] += 1.0
-        done = report.render(october, spec({"type": "movers"}))
-        self.assertIn("&quot;source&quot;: &quot;trends.json&quot;", done)
-        self.assertIn("&quot;window&quot;: &quot;oct against sep&quot;", done.lower())
-        self.assertIn("&quot;source&quot;: &quot;month_movement.json&quot;", report.render(document(), spec({"type": "movers"})))
-
-    def test_a_recorded_reason_appears_beside_its_mover(self):
-        data = {"records": [{"service": "AmazonEC2", "why": "Scaled for launch", "kind": "accepted"}]}
-        page = report.render(document(), spec({"type": "movers"}), None, data)
-        self.assertIn("Scaled for launch", page)
-        self.assertNotIn("No reasons on record yet.", page)
-
-    def test_decisions_not_yet_on_the_bill_are_one_line_without_empty_columns(self):
-        data = {"records": [{"kind": "accepted", "what": "Keep it", "team": "web", "status": "Not on the bill yet", "expected_monthly": 0.0,
-                             "actual_monthly": None}] * 3, "totals": {}}
-        page = report.render(closed(), spec({"type": "decisions"}), None, data)
-        self.assertEqual(quiet(page), ["decisions"])
-        self.assertIn("3 accepted, none on the bill yet", page)
-        self.assertNotIn("Expected</th>", page)
-        self.assertNotIn("On the bill</th>", page)
-
-    def test_decisions_on_the_bill_keep_saved_and_avoided_apart(self):
-        data = {"records": [{"kind": "saved", "what": "Resize", "expected_monthly": 5.0, "actual_monthly": 4.0},
-                            {"kind": "avoided", "what": "Skip", "expected_monthly": 0.0, "actual_monthly": 0.0}],
-                "totals": {"saved_monthly": 4.0, "avoided_monthly": 120.0}}
-        page = report.render(closed(), spec({"type": "decisions"}), None, data)
-        self.assertEqual(cards(page), ["decisions"])
-        self.assertIn("Saved <b>$4.00</b> a month, proven by the bill.", page)
-        self.assertIn("Avoided <b>$120.00</b> a month, an estimate that's never added to Saved.", page)
-
-    def test_bill_text_stays_text(self):
-        doc = closed()
-        doc["facts"]["trends"]["by"]["service"].append(steady("<script>alert(1)</script>", 1.0))
-        doc["facts"]["trends"]["tags"]["Project"] = {"series": [steady('<img src=x onerror="alert(2)">', 10.0), steady("ok", 18.0)]}
-        data = {"records": [{"kind": "accepted", "what": "<b>bold</b>", "why": "</script><script>alert(3)</script>", "actual_monthly": None}]}
-        page = report.render(doc, spec({"type": "summary"}, {"type": "movers"}, {"type": "trend", "by": "service", "top": 8},
-                                       {"type": "trend", "by": "tag:Project"}, {"type": "decisions"}), None, data)
-        self.assertNotIn("<script>alert", page)
-        self.assertNotIn("<img src=x", page)
-        self.assertNotIn("<b>bold</b>", page)
-        self.assertEqual(page.count("<script"), 3)
-        self.assertIn("<script>alert(1)</script>", [s["name"] for c in charts_in(page) if c["kind"] == "bars" for s in c["cfg"]["series"]])
-
-    def test_a_masked_copy_says_so(self):
-        self.assertIn('<span class="dif-tag">Masked</span>', report.render(closed(), spec(), masked=True))
-
-
-class Upgrade(unittest.TestCase):
     def setUp(self):
-        self.home = tempfile.mkdtemp()
-        os.environ["DIF_HOME"] = self.home
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = os.environ.get("DIF_HOME")
+        os.environ["DIF_HOME"] = self.tmp.name
+        self.repo = os.path.join(self.tmp.name, "repo")
+        self.folder = os.path.join(self.repo, "decisions")
+        os.makedirs(self.repo)
+        with open(os.path.join(self.repo, "main.tf"), "w") as fh:
+            fh.write('resource "aws_db_instance" "db" {\n}\nresource "aws_bedrock_inference_profile" "chat" {\n}\n')
+        config.write_json({"stacks": [{"name": "s", "root": self.repo}]}, "config.json")
 
     def tearDown(self):
-        os.environ.pop("DIF_HOME", None)
+        if self.home is None:
+            del os.environ["DIF_HOME"]
+        else:
+            os.environ["DIF_HOME"] = self.home
+        self.tmp.cleanup()
 
-    def test_an_unedited_old_spec_moves_to_the_new_default(self):
-        old = subprocess.run(["git", "show", "57ad4b5:dif_devtools/assets/report.spec.json"], cwd=ROOT, capture_output=True, text=True).stdout
-        with open(config.path("report.spec.json"), "w") as fh:
-            fh.write(old)
-        with open(report.DEFAULT_SPEC) as fh:
-            self.assertEqual(report.load_spec(), json.load(fh))
+    def blocks(self, *found, window=None):
+        config.write_json({"window": window or {"from": "2026-09-04", "to": "2026-10-03"}, "blocks": list(found)}, "blocks.json")
 
-    def test_an_edited_spec_is_left_alone(self):
-        mine = {"sections": [{"type": "summary"}, {"type": "trend", "by": "service", "title": "Mine"}]}
-        config.write_json(mine, "report.spec.json")
-        self.assertEqual(report.load_spec(), mine)
+    def facts(self, as_of="2026-10-03"):
+        config.write_json({"as_of": as_of, "source": {"currency": "USD", "providers": ["AWS"]}}, "facts.json")
+
+    def keep(self, **fields):
+        base = {"kind": "accepted", "what": "Keep it", "who": "Sam", "team": "web", "block": "aws_db_instance.db", "file": "main.tf", "date": "2026-10-01",
+                "review": "2027-01-01", "baseline_monthly": 10.0, "expected_monthly": 10.0}
+        base.update(fields)
+        return decisions.write(self.folder, base, fields.get("why", "Needed for launch."))
+
+    def section(self, result, sid):
+        return next((s for s in result["page"]["sections"] if s["id"] == sid), None)
+
+    def text(self, parts):
+        return "".join(p["t"] for p in parts or [])
+
+
+def db_block(now=10.0, before=10.0, **extra):
+    return dict({"address": "aws_db_instance.db", "stack": "s", "key": "main.tf::aws_db_instance::db", "file": "main.tf", "line": 1, "name": "db",
+                 "type": "aws_db_instance", "status": "billed", "service": "AmazonRDS", "effective_30d": now, "prior_30d": before, "days": {}, "lines": []}, **extra)
+
+
+class Prices(Home):
+    def test_a_claude_model_is_priced_at_the_other_models_list_price_on_the_same_tokens(self):
+        get, _ = list_prices()
+        cache = prices.refresh([chat_block()], "p", {"from": "2026-09-04", "to": "2026-10-03"}, get=get, today=date(2026, 10, 3))
+        other = cache["blocks"]["s|aws_bedrock_inference_profile.chat"]
+        self.assertEqual((other["label"], other["own_monthly"], other["monthly"], other["ratio"]), ("Claude Sonnet 4.5", 6.6, 19.8, 3.0))
+        self.assertEqual(other["source"], "AWS price list, read Oct 3")
+
+    def test_the_persons_own_discount_carries_over(self):
+        get, _ = list_prices()
+        block = chat_block(lines=[line(TOKENS[0], 0.55), line(TOKENS[1], 2.75)], effective_30d=3.3)  # half price on their bill
+        cache = prices.refresh([block], "p", {}, get=get, today=date(2026, 10, 3))
+        self.assertEqual(cache["blocks"]["s|aws_bedrock_inference_profile.chat"]["monthly"], 9.9)
+
+    def test_a_gp3_iops_line_costs_nothing_on_gp2(self):
+        get, _ = list_prices()
+        volume = db_block(address="aws_ebs_volume.data", service="AmazonEC2", effective_30d=10.0,
+                          lines=[line("EBS:VolumeUsage.gp3", 8.0, 100.0), line("EBS:VolumeP-IOPS.gp3", 2.0, 400.0)])
+        cache = prices.refresh([volume], "p", {}, get=get, today=date(2026, 10, 3))
+        other = cache["blocks"]["s|aws_ebs_volume.data"]
+        self.assertEqual((other["label"], other["monthly"]), ("gp2", 10.0))
+
+    def test_a_price_the_list_lacks_leaves_the_option_unpriced(self):
+        get, _ = list_prices({(SONNET, TOKENS[1]): None})
+        cache = prices.refresh([chat_block()], "p", {}, get=get, today=date(2026, 10, 3))
+        self.assertNotIn("s|aws_bedrock_inference_profile.chat", cache["blocks"])
+
+    def test_each_price_is_read_once_a_month(self):
+        get, calls = list_prices()
+        prices.refresh([chat_block()], "p", {}, get=get, today=date(2026, 10, 3))
+        prices.refresh([chat_block()], "p", {}, get=get, today=date(2026, 10, 20))
+        self.assertEqual(len(calls), 4)
+        prices.refresh([chat_block()], "p", {}, get=get, today=date(2026, 11, 10))
+        self.assertEqual(len(calls), 8)
+
+    def test_a_price_list_that_cant_be_reached_never_stops_update(self):
+        def down(need, profile):
+            raise RuntimeError("Unable to locate credentials")
+        cache = prices.refresh([chat_block()], "p", {}, get=down, today=date(2026, 10, 3))
+        self.assertEqual(cache["error"], "Unable to locate credentials")
+
+    def test_two_products_that_disagree_give_no_price(self):
+        one = {"product": {}, "terms": {"OnDemand": {"a": {"priceDimensions": {"x": {"beginRange": "0", "pricePerUnit": {"USD": "3.30"}}}}}}}
+        other = {"product": {}, "terms": {"OnDemand": {"a": {"priceDimensions": {"x": {"beginRange": "0", "pricePerUnit": {"USD": "3.00"}}}}}}}
+        self.assertEqual(prices.read_price(json.dumps({"PriceList": [json.dumps(one)]})), 3.3)
+        self.assertIsNone(prices.read_price(json.dumps({"PriceList": [json.dumps(one), json.dumps(other)]})))
+
+    def test_only_the_first_tier_counts(self):
+        tiers = {"product": {}, "terms": {"OnDemand": {"a": {"priceDimensions": {
+            "1": {"beginRange": "0", "pricePerUnit": {"USD": "0.0000166667"}}, "2": {"beginRange": "6000000000", "pricePerUnit": {"USD": "0.000015"}}}}}}}
+        self.assertEqual(prices.read_price(json.dumps({"PriceList": [json.dumps(tiers)]})), 0.0000166667)
+
+
+class Page(Home):
+    def priced(self):
+        get, _ = list_prices()
+        prices.refresh([chat_block()], "p", {"from": "2026-09-04", "to": "2026-10-03"}, get=get, today=date(2026, 10, 3))
+
+    def test_saved_avoided_and_on_purpose_are_never_added_up(self):
+        self.keep(kind="saved", what="Resize", baseline_monthly=100.0, expected_monthly=40.0)
+        self.keep(kind="avoided", what="Skip Multi-AZ", block="aws_db_instance.other", rejected_monthly=500.0, baseline_monthly=None)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}), db_block(address="aws_db_instance.other", key="k2", days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        result = decisions.check()
+        strip = {c["key"]: c["text"] for c in result["page"]["strip"]}
+        self.assertEqual(strip, {"saved": "$70.00", "avoided": "~$470.00", "accepted": "$0.00", "none": "0"})
+        self.assertNotIn("total", json.dumps(result["page"]).lower())
+
+    def test_an_estimate_is_marked_wherever_it_appears(self):
+        self.keep(kind="avoided", what="Skip Multi-AZ", rejected_monthly=500.0, baseline_monthly=None)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        row = self.section(decisions.check(), "s-dec")["rows"][0]
+        self.assertEqual(self.text(row["impact"]), "~$470.00 avoided")
+        self.assertTrue(row["impact"][0]["est"] and row["compare"][1]["est"] and row["fork"]["est"])
+        self.assertEqual(row["fork"]["gap_text"], "~$470.00 never billed")
+
+    def test_could_have_been_moves_with_usage(self):
+        self.priced()
+        self.keep(kind="avoided", what="Use Haiku", block="aws_bedrock_inference_profile.chat", instead="Claude Sonnet 4.5",
+                  instead_source="AWS price list, read Oct 3", instead_ratio=3.0, rejected_monthly=19.8, baseline_monthly=6.6)
+        self.blocks(chat_block(days={"2026-10-02": 0.5, "2026-10-03": 0.5}))
+        self.facts()
+        record = decisions.check()["records"][0]
+        self.assertEqual((record["actual_monthly"], record["instead_monthly"], record["counted_monthly"]), (15.0, 45.0, 30.0))
+
+    def test_an_expired_estimate_is_struck_through_and_not_counted(self):
+        self.keep(kind="avoided", what="Skip Multi-AZ", rejected_monthly=500.0, baseline_monthly=None, review="2026-10-02")
+        self.blocks(db_block(days={"2026-10-02": 1.0}))
+        self.facts()
+        result = decisions.check()
+        row = self.section(result, "s-dec")["rows"][0]
+        self.assertTrue(row["expired"])
+        self.assertEqual((row["fork"]["gap_text"], row["actions"][0]["act"]), ("expired, not counted", "reconfirm"))
+        self.assertEqual(result["totals"]["avoided_monthly"], 0.0)
+
+    def test_a_kind_that_points_the_other_way_is_flagged(self):
+        self.keep(kind="accepted", baseline_monthly=0.000915, expected_monthly=0.0)
+        self.blocks(db_block())
+        self.facts()
+        row = self.section(decisions.check(), "s-dec")["rows"][0]
+        self.assertEqual(row["flags"], ["Expected cost goes from $0.00092 to $0.00. By direction this reads as Saved, not Accepted."])
+        self.assertIn("Check", [m["t"] for m in row["meta"]])
+
+    def test_a_reason_drafted_by_dif_is_flagged(self):
+        self.keep(why_by="dif")
+        self.blocks(db_block())
+        self.facts()
+        self.assertIn(page.DRAFTED, self.section(decisions.check(), "s-dec")["rows"][0]["flags"])
+
+    def test_a_move_with_no_decision_is_listed_only_past_the_threshold(self):
+        self.blocks(db_block(now=10.10, before=10.0), db_block(address="aws_db_instance.small", key="k2", name="small", now=10.04, before=10.0))
+        self.facts()
+        result = decisions.check()
+        rows = self.section(result, "s-moves")["rows"]
+        self.assertEqual([(r["title"], self.text(r["impact"]), self.text(r["compare"])) for r in rows], [("db", "+$0.10", "$10.10, was $10.00")])
+        self.assertEqual(result["lens"]["main.tf::aws_db_instance::db"], "Moved +$0.10/mo, no decision")
+        self.assertEqual([a["act"] for a in rows[0]["actions"]], ["decide", "why", "open"])
+
+    def test_the_threshold_is_a_setting(self):
+        config.write_json({"stacks": [{"name": "s", "root": self.repo}], "materiality_30d": 1.0}, "config.json")
+        self.blocks(db_block(now=10.5, before=10.0))
+        self.facts()
+        self.assertIsNone(self.section(decisions.check(), "s-moves"))
+
+    def test_blocks_that_stopped_billing_together_are_one_event(self):
+        gone = [db_block(address=f"aws_kms_key.k{i}", key=f"k{i}", name=f"k{i}", now=0.01, before=0.30, last_day="2026-09-10") for i in range(3)]
+        self.blocks(*gone, db_block())
+        self.facts()
+        rows = self.section(decisions.check(), "s-moves")["rows"]
+        self.assertEqual([(r["title"], self.text(r["impact"]), self.text(r["compare"])) for r in rows], [("s stopped billing", "−$0.90", "$0.00, was $0.90")])
+        self.assertEqual(rows[0]["meta"][0]["t"], "3 blocks")
+
+    def test_the_example_shows_only_while_nothing_is_avoided(self):
+        self.priced()
+        self.blocks(chat_block())
+        self.facts()
+        row = self.section(decisions.check(), "g-example")["rows"][0]
+        self.assertEqual((row["title"], self.text(row["impact"]), row["open"]), ("Claude Haiku 4.5 instead of Claude Sonnet 4.5", "~$13.20 avoided", True))
+        self.keep(kind="avoided", what="Skip Multi-AZ", rejected_monthly=500.0, baseline_monthly=None)
+        self.assertIsNone(self.section(decisions.check(), "g-example"))
+
+    def test_estimates_are_checked_once_a_decision_has_30_billed_days(self):
+        self.keep(kind="saved", date="2026-08-01", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={f"2026-09-{d}": 1.0 for d in range(20, 31)} | {"2026-10-01": 1.0, "2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        result = decisions.check()
+        self.assertEqual((result["accuracy"], result["misses"]), ("±25%", [-25.0]))
+        row = self.section(result, "s-acc")["rows"][0]
+        self.assertEqual((self.text(row["impact"]), self.text(row["compare"]), row["dots"]), ("±25%", "typical miss, 1 checked", [-25.0]))
+
+    def test_a_decision_younger_than_30_days_is_not_checked_yet(self):
+        self.keep(kind="saved", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        row = self.section(decisions.check(), "s-acc")["rows"][0]
+        self.assertEqual((self.text(row["impact"]), row["say"]), ("Not checked yet", "Checked once a decision has 30 billed days."))
+
+    def test_a_page_is_one_portable_file_with_no_local_path(self):
+        self.keep()
+        self.blocks(db_block(now=10.5, before=10.0, key=os.path.join(self.repo, "main.tf") + "::x::y"))
+        self.facts()
+        page_html = report.render(decisions.check())
+        self.assertNotRegex(page_html, r'(src|href)="(https?:)?//')
+        self.assertIn("@font-face", page_html)
+        self.assertNotIn(self.tmp.name, page_html)
+
+    def test_bill_text_stays_text(self):
+        self.keep(what="<img src=x onerror=alert(1)>", why="</script><script>alert(1)</script>")
+        self.blocks(db_block())
+        self.facts()
+        page_html = report.render(decisions.check())
+        self.assertNotIn("<img src=x", page_html)
+        self.assertNotIn("</script><script>alert", page_html)
+
+    def test_row_actions_show_only_in_the_editor(self):
+        self.assertIn("[data-act]{display:none!important}.in-editor .acts [data-act]", report.PAGE_CSS)
 
     def test_a_report_from_another_version_is_redrawn(self):
+        self.keep()
+        self.blocks(db_block())
+        self.facts()
+        decisions.check()
         self.assertFalse(report.is_current())
-        with open(config.path("report.html"), "w") as fh:
-            fh.write(report.render(closed(), spec()).replace(f'content="{dif_devtools.__version__}"', 'content="0.3.1"'))
-        self.assertFalse(report.is_current())
-        with open(config.path("report.html"), "w") as fh:
-            fh.write(report.render(closed(), spec()))
+        report.build()
         self.assertTrue(report.is_current())
+        with open(config.path("report.html")) as fh:
+            old = fh.read().replace(f'content="{dif_devtools.__version__}"', 'content="0.3.1"')
+        with open(config.path("report.html"), "w") as fh:
+            fh.write(old)
+        self.assertFalse(report.is_current())
+
+    def test_a_masked_copy_says_so(self):
+        self.keep()
+        self.blocks(db_block())
+        self.facts()
+        self.assertIn('<span class="dif-tag">Masked</span>', report.render(decisions.check(), masked=True))
 
 
 class Display(unittest.TestCase):
@@ -330,6 +305,14 @@ class Display(unittest.TestCase):
             else:
                 got = display.pct(*args)
             self.assertEqual(got, case["want"], case)
+
+
+class Alternatives(unittest.TestCase):
+    def test_the_page_names_every_swap_the_code_prices(self):
+        with open(os.path.join(ROOT, "docs", "alternatives.md")) as fh:
+            page = fh.read()
+        rows = {line.split("|")[1].strip() for line in page.split("\n") if line.startswith("| ") and not line.startswith("| Swap")}
+        self.assertEqual(rows, {rule["name"] for rule in prices.rules()["rules"]})
 
 
 class Version(unittest.TestCase):
@@ -520,7 +503,7 @@ class Decisions(unittest.TestCase):
 
     def bill(self, as_of, days, month_cost=0.0, addresses=(DB,)):
         config.write_json({"blocks": [{"address": a, "stack": "s", "key": f"main.tf::{a}", "file": "main.tf", "effective_30d": month_cost, "days": days,
-                                       "service": "AmazonRDS"} for a in addresses]}, "blocks.json")
+                                       "service": "AmazonRDS", "status": "billed"} for a in addresses]}, "blocks.json")
         config.write_json({"as_of": as_of}, "facts.json")
 
     def add(self, **fields):
@@ -529,8 +512,8 @@ class Decisions(unittest.TestCase):
         base.update(fields)
         return decisions.write(self.folder, base, fields.get("why", "It was oversized."))
 
-    def decide(self, what="Resize db", kind="saved", expected=40.0, baseline=100.0, **extra):
-        return decisions.record(self.folder, kind, what, "Too big.", expected, self.DB, baseline=baseline, **extra)
+    def decide(self, what="Resize db", kind="saved", **extra):
+        return decisions.record(self.folder, kind, what, "Too big.", self.DB, **extra)
 
     def test_a_record_reads_back_as_written(self):
         with open(self.add()) as fh:
@@ -538,7 +521,7 @@ class Decisions(unittest.TestCase):
         self.assertEqual((parsed["kind"], parsed["expected_monthly"], parsed["why"]), ("saved", 40.0, "It was oversized."))
 
     def test_a_record_never_holds_a_local_path(self):
-        file = decisions.record(self.folder, "saved", "x", "y", 1.0, self.DB, file=os.path.join(self.repo, "stack", "main.tf"))
+        file = decisions.record(self.folder, "saved", "x", "y", self.DB, file=os.path.join(self.repo, "stack", "main.tf"))
         with open(file) as fh:
             self.assertIn("file: stack/main.tf", fh.read())
 
@@ -550,7 +533,7 @@ class Decisions(unittest.TestCase):
         subprocess.run(["git", "init", "-q", self.repo], check=True)
         with open(os.path.join(self.repo, ".gitignore"), "w") as fh:
             fh.write("*.tfstate\n*.tfstate.*\n*.tfvars\n")
-        plan = decisions.draft(self.folder, "accepted", "Keep it", "Needed.", 0.1, "aws_s3_bucket.tfstate")
+        plan = decisions.draft(self.folder, "accepted", "Keep it", "Needed.", "aws_s3_bucket.tfstate")
         self.assertEqual(os.path.basename(plan["path"]), "aws_s3_bucket-tfstate.md")
         self.assertFalse(plan["ignored"])
 
@@ -558,7 +541,7 @@ class Decisions(unittest.TestCase):
         subprocess.run(["git", "init", "-q", self.repo], check=True)
         with open(os.path.join(self.repo, ".gitignore"), "w") as fh:
             fh.write("decisions/\n")
-        self.assertTrue(decisions.draft(self.folder, "accepted", "Keep it", "Needed.", 0.1, self.DB)["ignored"])
+        self.assertTrue(decisions.draft(self.folder, "accepted", "Keep it", "Needed.", self.DB)["ignored"])
 
     def test_a_second_decision_on_a_block_lands_on_the_same_file_and_counts_once(self):
         self.add()
@@ -575,23 +558,24 @@ class Decisions(unittest.TestCase):
 
     def test_a_file_that_changed_since_review_is_not_overwritten(self):
         path = self.decide()
-        reviewed = decisions.draft(self.folder, "saved", "New", "Why.", 1.0, self.DB)["sha"]
+        reviewed = decisions.draft(self.folder, "saved", "New", "Why.", self.DB)["sha"]
         with open(path, "a") as fh:
             fh.write("A hand edit.\n")
         with self.assertRaises(SystemExit):
             self.decide("New", reviewed=reviewed)
 
     def test_the_preview_is_what_gets_written_and_writes_nothing(self):
-        plan = decisions.draft(self.folder, "saved", "Resize db", "Too big.", 40.0, self.DB, baseline=100.0)
+        plan = decisions.draft(self.folder, "saved", "Resize db", "Too big.", self.DB)
         self.assertEqual((plan["before"], os.path.exists(self.folder)), ("", False))
         with open(self.decide(reviewed=plan["sha"])) as fh:
             self.assertEqual(fh.read(), plan["after"])
 
     def test_rewording_keeps_the_date_and_baseline_and_a_new_decision_restarts_them(self):
         self.add(date="2026-01-01", baseline_monthly=70.0)
-        kept = decisions.draft(self.folder, "saved", "Resize db", "Better reason.", 30.0, self.DB, baseline=500.0)
+        self.bill("2026-10-03", {}, month_cost=500.0)
+        kept = decisions.draft(self.folder, "saved", "Resize db", "Better reason.", self.DB)
         self.assertEqual((kept["fields"]["date"], kept["fields"]["baseline_monthly"]), ("2026-01-01", 70.0))
-        fresh = decisions.draft(self.folder, "accepted", "Keep it big", "Launch.", 500.0, self.DB, baseline=500.0)
+        fresh = decisions.draft(self.folder, "accepted", "Keep it big", "Launch.", self.DB)
         self.assertEqual((fresh["fields"]["date"], fresh["fields"]["baseline_monthly"]), (date.today().isoformat(), 500.0))
 
     def test_only_days_after_the_decision_count(self):
@@ -683,9 +667,9 @@ class Decisions(unittest.TestCase):
 
     def test_a_record_needs_a_block_and_a_reason(self):
         with self.assertRaises(SystemExit):
-            decisions.record(self.folder, "saved", "x", "y", 1.0, "")
+            decisions.record(self.folder, "saved", "x", "y", "")
         with self.assertRaises(SystemExit):
-            decisions.record(self.folder, "saved", "x", "  ", 1.0, self.DB)
+            decisions.record(self.folder, "saved", "x", "  ", self.DB)
 
     def test_a_file_outside_every_stack_is_refused_rather_than_lost(self):
         with self.assertRaises(SystemExit):
@@ -716,9 +700,41 @@ class Decisions(unittest.TestCase):
         self.bill("2026-10-03", {"2026-10-02": 1.0, "2026-10-03": 1.0})
         self.assertEqual(decisions.check()["totals"]["avoided_monthly"], 470.0)
 
-    def test_avoided_needs_the_rejected_option(self):
+    def test_avoided_needs_an_option_dif_could_price(self):
+        self.bill("2026-10-03", {}, month_cost=42.0)
+        with self.assertRaises(SystemExit) as caught:
+            decisions.record(self.folder, "avoided", "x", "y", self.DB)
+        self.assertIn("can't price another option", str(caught.exception))
+
+    def test_a_person_never_types_a_number(self):
+        self.bill("2026-10-03", {}, month_cost=42.0)
+        fields = decisions.draft(self.folder, "accepted", "Keep it", "Needed.", self.DB)["fields"]
+        self.assertEqual((fields["baseline_monthly"], fields["expected_monthly"], fields["rejected_monthly"]), (42.0, 42.0, None))
+
+    def test_an_edit_makes_the_setting_it_replaced_the_option_not_taken(self):
+        self.bill("2026-10-03", {}, month_cost=10.0)
+        plan = decisions.draft(self.folder, "saved", "Move to gp3", "Cheaper.", self.DB, edit={"setting": "type", "was": '"gp2"', "now": '"gp3"'})
+        f = plan["fields"]
+        self.assertEqual((f["instead"], f["rejected_monthly"], f["instead_source"]), ("gp2, the setting it replaced", 10.0, "Bill before the change"))
+
+    def test_the_option_dif_priced_is_the_option_not_taken(self):
+        get, _ = list_prices()
+        chat = chat_block(key="main.tf::aws_bedrock_inference_profile::chat")
+        config.write_json({"blocks": [chat], "window": {}}, "blocks.json")
+        prices.refresh([chat], "p", {}, get=get, today=date(2026, 10, 3))
+        plan = decisions.draft(self.folder, "avoided", "Use Haiku", "Good enough.", "aws_bedrock_inference_profile.chat")
+        f = plan["fields"]
+        self.assertEqual((f["instead"], f["rejected_monthly"], f["instead_ratio"], plan["fork"]["suggested"]), ("Claude Sonnet 4.5", 19.8, 3.0, "avoided"))
+        both = card.fork(os.path.join(self.repo, "main.tf"), "aws_bedrock_inference_profile.chat")
+        self.assertEqual((both["instead"]["label"], both["instead"]["figure"], both["now"], both["gap"], both["suggested"]),
+                         ("Claude Sonnet 4.5", "~$19.80/mo", "$6.60/mo on the bill", "~$13.20 less", "avoided"))
+
+    def test_reconfirming_keeps_the_decision_and_dates_it(self):
+        self.add(kind="avoided", rejected_monthly=500.0, review="2026-10-02")
+        plan = decisions.draft(self.folder, "avoided", "Resize db", "Still true.", self.DB, review="2027-04-01", reconfirm=True)
+        self.assertEqual((plan["fields"]["reconfirmed"], plan["fields"]["rejected_monthly"]), (date.today().isoformat(), 500.0))
         with self.assertRaises(SystemExit):
-            decisions.record(self.folder, "avoided", "x", "y", 1.0, self.DB)
+            decisions.draft(self.folder, "avoided", "Something else", "New.", self.DB, reconfirm=True)
 
     def test_credit_rolls_up_by_team(self):
         self.add()
@@ -726,8 +742,8 @@ class Decisions(unittest.TestCase):
         self.assertEqual(decisions.check()["by_team"]["payments"]["saved"], 70.0)
 
     def test_the_estimate_track_record_comes_from_the_bill(self):
-        self.add()
-        self.bill("2026-10-03", {"2026-10-02": 1.0, "2026-10-03": 1.0})
+        self.add(date="2026-09-01")
+        self.bill("2026-10-03", {f"2026-09-{d}": 1.0 for d in range(20, 31)} | {"2026-10-01": 1.0, "2026-10-02": 1.0, "2026-10-03": 1.0})
         result = decisions.check()
         self.assertEqual((result["accuracy"], result["accuracy_count"]), ("±25%", 1))
 

@@ -1,6 +1,7 @@
 # dif-devtools
 
-Real billed cost on your Terraform blocks, a record of what was decided and why, and a report that builds itself.
+Real billed cost on your Terraform blocks, a record of what was decided and why, and a report of what each decision
+changed: what could have been against what is, so the cost that never happened becomes visible.
 
 Other tools estimate from price lists. This reads your own bill, on your own machine. There's no account, no
 service and nothing to deploy.
@@ -15,22 +16,31 @@ button, which resource and which project, and it answers. It holds the chat for 
 the agent is doing, and lists the project's decisions so you can jump to each. Nothing opens a terminal. Chat at a block
 can read but not change anything, and it runs through the coding agent you already have.
 
-**A decision record:** one small file per block in your repo, named after the block. DIF offers to record one when you
-edit a [cost setting](docs/cost-settings.md) or the block is at least 1% of the bill, and stays quiet otherwise. Saying
-"record this" in chat always works. The agent drafts it, you see the exact change, and when you click OK code writes the
-file for you to commit. The agent never writes a file or a number. There's no version list: git holds the history, so the diff
-between commits shows what changed. A daily check compares each record with the bill:
+**A decision record:** one small file per block in your repo, named after the block. Press **Decide** and the card opens,
+pinned in the panel. DIF offers it when you edit a [cost setting](docs/cost-settings.md), the block is at least 1% of the
+bill, or its cost moved with no decision on record, and stays quiet otherwise. Saying "record this" in chat always works.
+
+You never type a number. DIF fills in the [option not taken](docs/alternatives.md) and what the block costs now, from the
+bill or a dated list price, and preselects the kind from the direction of the cost. The agent drafts the words from what
+you said, and after each reply code writes one line saying what's in the card and what's missing. Press **Record** and
+code writes the file for you to commit. The agent never writes a file or a number. There's no version list: git holds
+the history, so the diff between commits shows what changed. A daily check compares each record with the bill:
 
 - **Saved:** spend went down, and the bill proves it.
 - **Avoided:** you rejected a costlier option. This stays a labelled estimate, is never added to Saved, and stops
   counting at its review date unless someone reconfirms it.
 - **Accepted:** this costs more, on purpose, and here's why.
 
-**A report:** one scroll, top to bottom: one figure and what moved first, then 12 months by service, team, product
-and account. A section with nothing to say is one line, its chart a click away. It's a single HTML file, with its
-script, styles and fonts inside and no network calls, plus a PDF, so it opens anywhere.
-Every chart is checked to sum to the bill, and the page says so. Change it by asking your agent: it edits a small
-settings file and code redraws the page, so a model never touches a number. In the editor, you ask in the DIF panel.
+**A report of decisions,** not of the bill (spend by service and month is [Report Builder](../dif-report-builder)'s job).
+Saved, Avoided and On purpose, each its own figure and never added up; then what moved with no decision; then each
+decision as a fork, what could have been against what is. Each row opens to its record, and in the editor its buttons
+work: **Decide**, **Change**, **Reconfirm**, **Why?** and **Open** the block. It's current whenever you look, because
+Update and every recorded decision redraw it. It's a single HTML file with no network calls, plus a PDF, so it opens
+anywhere.
+
+**Beside the code, quietly:** a line above each decided block says what the decision did ("Avoided ~$1.04/mo vs Claude
+Sonnet 4.5"), and above a block that moved with nothing on record, by how much. The status bar says plain **DIF** until
+something moved with no decision.
 
 ## Set it up
 
@@ -61,6 +71,9 @@ python3 devtools.py update      # pull the bills and rebuild everything
 
 Install the editor extension from the `.vsix`, then run **DIF: Open Report**.
 
+`update` reads list prices for each block's other option from the AWS Price List, with the first export's profile, which
+needs `pricing:GetProducts`. If it can't, the option not taken stays unpriced and nothing else changes.
+
 ## Every day
 
 **DIF: Update From the Bill** in the editor, or `python3 devtools.py update`. Anything can trigger it: a schedule, CI
@@ -87,6 +100,9 @@ bill alone.
 - Spend with no Terraform block stays unattached and is listed. A Bedrock system inference profile is the common
   case: code creates that cost, not a resource.
 - New blocks say they're not on the bill yet. Estimates for them aren't built.
+- The option not taken is priced for AWS only, and for the swaps in [alternatives](docs/alternatives.md). A newer instance
+  type or a runtime upgrade is measured from the bill before and after, since a list price would mislead.
+- Blocks that stopped billing together are one row with no Decide: a decision is recorded against one block, not a stack.
 - Next-day readings cover only the last 14 days of a resource.
 - A renamed or deleted block both show **Block not found**, and the record stops counting. So a saving made by deleting
   a block isn't credited yet.

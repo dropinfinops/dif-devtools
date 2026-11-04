@@ -215,7 +215,7 @@ class Index:
                 "key": key, "file": file, "line": line, "type": resource_type, "name": name, "stack": stack.get("name"),
                 "product": stack.get("product"), "address": (module + "." if module else "") + f"{resource_type}.{name}",
                 "instances": 0, "team": team, "team_source": source, "resource_ids": [], "cost_30d": 0.0, "effective_30d": 0.0,
-                "prior_30d": 0.0, "lines": {}, "months": defaultdict(float), "days": defaultdict(float),
+                "prior_30d": 0.0, "last_day": None, "lines": {}, "months": defaultdict(float), "days": defaultdict(float),
                 "status": "no_charge" if no_charge(resource_type) else "no_bill_line"})
             block["instances"] += len(resource.get("instances", []))
             if no_charge(resource_type):
@@ -250,6 +250,9 @@ def _add_resource(block: Dict[str, Any], resource: Dict[str, Any]) -> None:
     block["effective_30d"] += resource["effective_30d"]
     block["prior_30d"] += resource["effective_prior_30d"]
     block["resource_ids"].append(resource["id"])
+    # The last day the bill shows anything for it: blocks that stop on the same day stopped together.
+    if resource.get("last_day") and (not block["last_day"] or resource["last_day"] > block["last_day"]):
+        block["last_day"] = resource["last_day"]
     block["service"] = block.get("service") or resource.get("service")
     for month, value in resource["months"].items():
         block["months"][month] += value
