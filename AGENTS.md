@@ -28,7 +28,10 @@ report. There's one button, Why?, and its target always says which button, which
   and only a person's click reaches it.
 - State files can hold secrets. Read ids and types only, and never write state to disk.
 - Join a cost to the block that owns the id. Add a type to `NO_CHARGE_PREFIXES` if it only references one.
-- Chat is read-only, at a block and on the report. The page has nothing to configure.
+- Chat is read-only, at a block, on the report and on the cost report. The page has nothing to configure.
+- The cost report is Report Builder's page in the same frame host (`extension/panel.js`). Its Ask buttons reach the chat through
+  `window.difHost.ask` only right after a person's click, and bring the figures that part of the page shows, cleaned to short
+  single lines (`lens.costPrompt`). The page's own prompt is never used.
 - A decision is one file per block, named by `decisions.file_name`, with no date in the name and no version list. Git holds the history.
 - A model drafts words only (`kind`, `what`, `why`), and code drops anything else. Nobody types a number: every figure comes
   from the bill or a dated list price, worked out by code (`decisions.fork_for`, `card.py`). Code writes the file, after the

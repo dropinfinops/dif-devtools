@@ -212,7 +212,29 @@ function hoverActions(key, { offer = false, record = null } = {}) {
   return `\n\n${actions.join(" · ")}`;
 }
 
+// What the panel's chat box does with a slash word. Code handles these; they never reach the model.
+const SLASH = { "/report": "cost", "/cost": "cost", "/decisions": "decisions", "/update": "update" };
+
+function slashCommand(text) {
+  return SLASH[String(text || "").trim().toLowerCase()] || null;
+}
+
+// The prompt for a question asked from the cost report: the question, where on the page, and the numbers that part of the page
+// shows, worked out by the report's code. The model quotes them; it never computes one. Every piece is cleaned to one short line.
+function oneLine(value, most) {
+  return String(value == null ? "" : value).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, most);
+}
+
+function costPrompt(question, where, figures) {
+  const rows = (Array.isArray(figures) ? figures : []).slice(0, 30)
+    .filter((f) => Array.isArray(f) && f.length === 2).map((f) => [oneLine(f[0], 80), oneLine(f[1], 160)]).filter((f) => f[0] && f[1]);
+  const lines = [oneLine(question, 300), "", `Asked from the cost report${where ? `, ${oneLine(where, 120)}` : ""}.`];
+  if (rows.length) lines.push("Numbers that part of the page shows, worked out by the report's code. Quote them as they are:", ...rows.map(([k, v]) => `- ${k}: ${v}`));
+  else lines.push("The page sent no numbers with this question.");
+  return lines.join("\n");
+}
+
 module.exports = {
-  blockKey, blockTarget, decisionHover, decisionLabel, draftRequest, editsHover, eventTarget, findBlocks, firstMessage, hoverActions, isLost, marker, money, recordPrompt, seed, signed,
-  targetLabel, terms, title, whyEventPrompt, whyPrompt,
+  blockKey, costPrompt, blockTarget, decisionHover, decisionLabel, draftRequest, editsHover, eventTarget, findBlocks, firstMessage, hoverActions, isLost, marker, money, recordPrompt, seed, signed,
+  slashCommand, targetLabel, terms, title, whyEventPrompt, whyPrompt,
 };

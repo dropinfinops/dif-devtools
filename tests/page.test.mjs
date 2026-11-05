@@ -170,6 +170,37 @@ where = await still();
 check('a menu link keeps the report in place', where.url === 'about:srcdoc' && where.report, where.url);
 check('the menu closes after the jump', await run(`return !d.querySelector('.dif-menu').open && d.defaultView.scrollY > 0;`));
 
+// The cost report in the same host: Report Builder's Ask buttons call window.difHost.ask(question, where, prompt).
+// A stand-in page with one such button, wired the way Report Builder's app.js wires it.
+const COST = `<!doctype html><html><head><title>Cost report</title></head><body><div class="asks"><button class="ask">What moved most?</button></div>
+<button class="btn print">Print or PDF</button><script>document.querySelector('.print').addEventListener('click', function () {
+  if (window.difHost && typeof window.difHost.pdf === 'function') window.difHost.pdf(); else window.print(); });</script>
+<script>document.querySelector('.ask').addEventListener('click', function (ev) { ev.stopPropagation();
+  if (window.difHost && typeof window.difHost.ask === 'function') window.difHost.ask('What moved most?', 'the digest', 'A PROMPT FROM THE PAGE', [['Spend', '$12.00 (+5%)'], ['Line one\\nLine two', 'x'], 'junk']); });</script></body></html>`;
+await width(1280);
+await run(`window.postMessage({ type: 'report', html: ${JSON.stringify(COST)} }, '*'); return 1;`);
+await sleep(800);
+check('the cost page drew in the same host', await run(`return !!(d && d.querySelector('button.ask'));`));
+await run(`d.querySelector('button.ask').click(); return 1;`);
+await sleep(300);
+check('an Ask clicked by a script starts no chat', (await sent('ask')) === 0);
+await inReport(`window.difHost.ask('What moved most?', 'the digest', 'x')`);
+await sleep(300);
+check('the page calling the host by itself starts no chat', (await sent('ask')) === 0);
+await click('button.ask');
+const asked = await run(`return (window.sent || []).filter((m) => m.type === 'ask').pop() || null;`);
+check("a person's click on Ask sends the question and where, never the page's prompt",
+  asked && asked.question === 'What moved most?' && asked.where === 'the digest' && !JSON.stringify(asked).includes('PROMPT'), JSON.stringify(asked));
+await run(`d.querySelector('button.print').click(); return 1;`);
+await sleep(300);
+await inReport(`window.difHost.pdf()`);
+await sleep(300);
+check('Print or PDF clicked by a script, or called by the page itself, makes nothing', (await sent('pdf')) === 0);
+await click('button.print');
+check("a person's click on Print or PDF asks the editor for the PDF", (await sent('pdf')) === 1);
+check('the figures behind it come along, each a clean one-line pair, junk dropped',
+  asked && JSON.stringify(asked.figures) === JSON.stringify([['Spend', '$12.00 (+5%)'], ['Line one Line two', 'x']]), JSON.stringify(asked && asked.figures));
+
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 ws.close();
 chrome.kill();

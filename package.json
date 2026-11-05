@@ -2,7 +2,7 @@
   "name": "dif-devtools",
   "displayName": "DIF DevTools",
   "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
-  "version": "0.4.3",
+  "version": "0.5.2",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -18,6 +18,7 @@
   ],
   "main": "./extension/extension.js",
   "activationEvents": [
+    "onStartupFinished",
     "workspaceContains:**/*.tf",
     "onLanguage:terraform"
   ],
@@ -25,7 +26,28 @@
     "commands": [
       {
         "command": "dif.openReport",
-        "title": "DIF: Open Report"
+        "title": "DIF: Open Decisions Report",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "dif.openCostReport",
+        "title": "DIF: Open Cost Report",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "dif.exportCostPdf",
+        "title": "DIF: Export Cost Report as PDF",
+        "icon": "$(file-pdf)"
+      },
+      {
+        "command": "dif.openCostInBrowser",
+        "title": "DIF: Open Cost Report in Browser",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "dif.askCost",
+        "title": "DIF: Ask About the Cost Report",
+        "icon": "$(comment-discussion)"
       },
       {
         "command": "dif.update",
@@ -85,6 +107,26 @@
           "command": "dif.openInBrowser",
           "when": "activeWebviewPanelId == difReport",
           "group": "navigation@4"
+        },
+        {
+          "command": "dif.askCost",
+          "when": "activeWebviewPanelId == difCostReport",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dif.update",
+          "when": "activeWebviewPanelId == difCostReport",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dif.exportCostPdf",
+          "when": "activeWebviewPanelId == difCostReport",
+          "group": "navigation@3"
+        },
+        {
+          "command": "dif.openCostInBrowser",
+          "when": "activeWebviewPanelId == difCostReport",
+          "group": "navigation@4"
         }
       ],
       "commandPalette": [
@@ -104,6 +146,23 @@
           "command": "dif.openDecision",
           "when": "false"
         }
+      ],
+      "view/title": [
+        {
+          "command": "dif.openCostReport",
+          "when": "view == dif.panel",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dif.openReport",
+          "when": "view == dif.panel",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dif.update",
+          "when": "view == dif.panel",
+          "group": "navigation@3"
+        }
       ]
     },
     "configuration": {
@@ -118,6 +177,11 @@
           "type": "string",
           "default": "python3",
           "description": "The Python to run DIF with."
+        },
+        "dif.reportBuilder": {
+          "type": "string",
+          "default": "",
+          "description": "Report Builder's report.py, for the cost report. Empty means the copy carried in the extension, then dif-report-builder beside the engine named in config.json."
         },
         "dif.agentPath": {
           "type": "string",
@@ -151,7 +215,7 @@
     }
   },
   "scripts": {
-    "test": "node --test extension/test/lens.test.js extension/test/chat.test.js extension/test/record.test.js tests/display.test.js",
+    "test": "node --test extension/test/lens.test.js extension/test/chat.test.js extension/test/record.test.js extension/test/manifest.test.js tests/display.test.js",
     "test:editor": "node extension/test/run.js",
     "test:page": "node tests/page.test.mjs",
     "package": "npx --yes @vscode/vsce@3.6.0 package --allow-missing-repository --no-dependencies"

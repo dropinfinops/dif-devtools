@@ -1,7 +1,8 @@
-// The report panel: the decisions report itself, unchanged, in a frame. Its own scripts draw the rows. Chat is in the DIF panel on the right.
+// A report panel: a report page itself, unchanged, in a frame. Its own scripts draw it. Chat is in the DIF panel on the right.
 // A frame written from srcdoc keeps this panel's content policy, so the report's inline scripts get this panel's nonce, and nothing else runs.
+// The same host shows the decisions report and Report Builder's cost report.
 
-function reportPanel(nonce) {
+function reportPanel(nonce, { title = "Decisions report" } = {}) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src 'nonce-${nonce}'; frame-src 'self' about: data:">
 <style>
@@ -9,7 +10,7 @@ function reportPanel(nonce) {
 body{background:#FAF6F1}
 iframe{display:block;width:100%;height:100%;border:0;background:#FAF6F1}
 </style></head><body>
-<iframe id="report" sandbox="allow-same-origin allow-scripts" title="Decisions report"></iframe>
+<iframe id="report" sandbox="allow-same-origin allow-scripts" title=${JSON.stringify(title)}></iframe>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 const frame = document.getElementById('report');
@@ -24,8 +25,35 @@ frame.addEventListener('load', () => {
     const button = e.isTrusted && e.target.closest && e.target.closest('[data-act]');
     if (button) vscode.postMessage(Object.assign({ type: 'act' }, JSON.parse(button.dataset.act)));
   });
+  // Report Builder's Ask buttons call window.difHost.ask(question, where, prompt, figures) when a host offers one, and copy a
+  // prompt otherwise. The question goes to the DIF panel only right after a person's own click on an Ask button with that same
+  // question, so a script in the page can't start a chat by itself. The page's own prompt is never used: the editor writes its
+  // own. The figures (the numbers that part of the page shows, as [label, value] pairs) pass as short one-line text only.
+  // Its Print or PDF button calls window.difHost.pdf(): an editor panel can't open a print dialog, so the editor makes the PDF.
+  let pressed = null;
+  let printed = 0;
+  d.addEventListener('click', (e) => {
+    const ask = e.isTrusted && e.target.closest && e.target.closest('button.ask');
+    pressed = ask ? { text: ask.textContent, at: Date.now() } : null;
+    printed = e.isTrusted && e.target.closest && e.target.closest('button.print') ? Date.now() : 0;
+  }, true);
+  const line = (value, most) => String(value == null ? '' : value).replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').trim().slice(0, most);
+  const figuresOf = (figures) => (Array.isArray(figures) ? figures : []).slice(0, 30)
+    .filter((f) => Array.isArray(f) && f.length === 2).map((f) => [line(f[0], 80), line(f[1], 160)]).filter((f) => f[0] && f[1]);
+  frame.contentWindow.difHost = {
+    ask(question, where, prompt, figures) {
+      const ok = pressed && pressed.text === String(question) && Date.now() - pressed.at < 1500;
+      pressed = null;
+      if (ok) vscode.postMessage({ type: 'ask', question: line(question, 300), where: line(where, 120), figures: figuresOf(figures) });
+    },
+    pdf() {
+      const ok = printed && Date.now() - printed < 1500;
+      printed = 0;
+      if (ok) vscode.postMessage({ type: 'pdf' });
+    },
+  };
   vscode.postMessage({ type: 'rendered', title: d.title, height: d.documentElement.scrollHeight, rows: d.querySelectorAll('details.dec').length,
-    forks: d.querySelectorAll('.fk svg').length, actions: d.querySelectorAll('[data-act]').length });
+    forks: d.querySelectorAll('.fk svg').length, actions: d.querySelectorAll('[data-act]').length, asks: d.querySelectorAll('button.ask').length });
 });
 window.addEventListener('message', (e) => {
   // Orders come from the editor, never from the report itself. A script written into report.html could still reach this

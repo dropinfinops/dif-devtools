@@ -14,8 +14,12 @@ const { reportPanel } = require("./panel");
 const { sidePanel } = require("./sidepanel");
 
 const PANEL = "difReport";
+const COST_PANEL = "difCostReport";
 const SIDE_VIEW = "dif.panel";
 const REPORT = "report";
+const COST = "cost";
+// Talks about a whole report rather than one block: they run in the DIF folder, read-only, and never draft a decision.
+const PAGE_TALKS = new Set([REPORT, COST]);
 const CORAL = "#E07A5F";
 // What a person pressed, not what they said. Their own words are everything else they typed into the chat.
 const PRESSED = new Set(["Why?", "Decide", "Change", "Reconfirm", "Record decision"]);
@@ -30,6 +34,7 @@ let stacks = [];
 let costSettings = {};
 let asOf = null;
 let panel = null;
+let costPanel = null;
 let side = null;
 let shown = null;
 let statusItem = null;
@@ -42,7 +47,7 @@ let reviews = 0;
 const talks = new Map();
 const committed = new Map();
 const lensChanged = new vscode.EventEmitter();
-const seen = { rendered: null, side: null, statuses: new Set() };
+const seen = { rendered: null, cost: null, side: null, statuses: new Set() };
 
 function settings() {
   return vscode.workspace.getConfiguration("dif");
@@ -60,13 +65,35 @@ function python() {
   return settings().get("python") || "python3";
 }
 
-function run(args) {
+function runScript(script, args) {
   return new Promise((resolve, reject) => {
-    childProcess.execFile(python(), [devtools(), ...args], { env: { ...process.env, DIF_HOME: home() }, maxBuffer: 1 << 24 }, (error, stdout, stderr) => {
+    childProcess.execFile(python(), [script, ...args], { cwd: path.dirname(script), env: { ...process.env, DIF_HOME: home() }, maxBuffer: 1 << 24 }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr || error.message).trim().split("\n").slice(-3).join(" ")));
       else resolve(stdout);
     });
   });
+}
+
+function run(args) {
+  return runScript(devtools(), args);
+}
+
+// Report Builder's report.py: the setting, then a copy carried in the extension, then the repo beside the engine named in config.json.
+function reportBuilder() {
+  const candidates = [settings().get("reportBuilder"), path.join(extensionPath, "report-builder", "report.py")];
+  const engine = (readHome("config.json") || {}).engine;
+  if (engine) candidates.push(path.join(path.dirname(path.dirname(engine)), "dif-report-builder", "report.py"));
+  return candidates.find((file) => file && fs.existsSync(file)) || null;
+}
+
+function costReady() {
+  return Boolean(reportBuilder()) && fs.existsSync(path.join(home(), "report", "config.json"));
+}
+
+function runBuilder(args) {
+  const script = reportBuilder();
+  if (!script) return Promise.reject(new Error("DIF couldn't find Report Builder. Set dif.reportBuilder to its report.py."));
+  return runScript(script, args);
 }
 
 function findAgent() {
@@ -247,6 +274,12 @@ function reportTalk(target) {
   return talk;
 }
 
+function costTalk(where) {
+  const talk = conversation(COST, () => ({ target: { button: "Ask", resource: "The cost report", project: "Cost report" } }));
+  if (where) talk.target = { button: "Ask", resource: where, project: "Cost report" };
+  return talk;
+}
+
 function decisionRow(r) {
   const found = Boolean(r.key) && !lens.isLost(r);
   return { key: r.key, path: r.path, found, block: r.block || path.basename(r.path), what: r.what, label: checked.lens[r.key] || lens.decisionLabel(r) };
@@ -254,7 +287,7 @@ function decisionRow(r) {
 
 function sideState() {
   const talk = shown && talks.get(shown);
-  const inProject = talk && talk.key !== REPORT;
+  const inProject = talk && !PAGE_TALKS.has(talk.key);
   const rows = records.filter((r) => !inProject || r.stack === talk.target.project).map(decisionRow);
   const review = talk && talk.review;
   return {
@@ -287,6 +320,10 @@ function agentRequest(talk) {
   if (talk.key === REPORT) {
     // Report chat runs in the DIF folder and can read, never change: the page has nothing to configure.
     return { tools: chat.READ_ONLY, allowed: chat.READ_ONLY, system: chat.REPORT_RULES };
+  }
+  if (talk.key === COST) {
+    // Cost report chat reads the bill's facts and the report's own rules and spec. Editing them by chat is S2.1, not built.
+    return { tools: chat.READ_ONLY, allowed: chat.READ_ONLY, system: chat.COST_RULES };
   }
   return { tools: chat.READ_ONLY, allowed: chat.READ_ONLY, addDirs: [path.dirname(resolve(talk.key).file)], system: chat.BLOCK_RULES };
 }
@@ -338,7 +375,7 @@ async function send(talk, question, prompt) {
   talk.status = "Starting";
   push();
   try {
-    const opening = talk.key === REPORT ? question : lens.firstMessage(resolve(talk.key), home(), question, recordFor(talk.key));
+    const opening = PAGE_TALKS.has(talk.key) ? question : lens.firstMessage(resolve(talk.key), home(), question, recordFor(talk.key));
     const args = chat.agentArgs({ prompt: prompt || (talk.session ? question : opening), session: talk.session, model: settings().get("chatModel"), ...agentRequest(talk) });
     const result = await chat.ask({
       agent, args, cwd: home(),
@@ -465,10 +502,14 @@ async function reviewOk(talk, message) {
 }
 
 async function typed(text) {
+  const slash = lens.slashCommand(text);
+  if (slash === "cost") return openCostReport();
+  if (slash === "decisions") return openReport();
+  if (slash === "update") return vscode.commands.executeCommand("dif.update");
   const talk = shown ? talks.get(shown) : reportTalk();
   shown = talk.key;
   if (!talk.review && !record.wantsRecord(text)) return send(talk, text);
-  if (talk.key === REPORT) {
+  if (PAGE_TALKS.has(talk.key)) {
     talk.messages.push({ role: "you", text }, { role: "dif", text: "A decision belongs to a block. Press Why? on the block, then say record this." });
     return push();
   }
@@ -574,6 +615,40 @@ function openReport(row) {
   return panel;
 }
 
+// The cost report: Report Builder's page, shown as it is, in the same frame as the decisions report.
+function costHtml() {
+  const file = path.join(home(), "report", "report.html");
+  if (fs.existsSync(file)) return fs.readFileSync(file, "utf8");
+  const why = !reportBuilder() ? "DIF couldn't find Report Builder. Set <code>dif.reportBuilder</code> to its <code>report.py</code>."
+    : !costReady() ? "Report Builder isn't set up on this machine yet: it has no <code>report/config.json</code> in the DIF folder."
+    : "No cost report yet. Press Update in the DIF panel.";
+  return `<!doctype html><body style='font-family:sans-serif;padding:24px;color:#1f2430'>${why}</body>`;
+}
+
+function openCostReport() {
+  if (costPanel) {
+    costPanel.reveal();
+    return costPanel;
+  }
+  costPanel = vscode.window.createWebviewPanel(COST_PANEL, "DIF cost report", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  costPanel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
+  costPanel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"), { title: "Cost report" });
+  costPanel.webview.onDidReceiveMessage(async (message) => {
+    if (message.type === "ready") costPanel.webview.postMessage({ type: "report", html: costHtml() });
+    if (message.type === "rendered") seen.cost = message;
+    if (message.type === "pdf") vscode.commands.executeCommand("dif.exportCostPdf");
+    if (message.type === "ask") {
+      const talk = costTalk(message.where);
+      await showTalk(talk);
+      // The chat shows the question; the agent also gets the figures that part of the page shows. Each button carries its own,
+      // so a second button in the same chat brings its part of the page with it.
+      send(talk, message.question, lens.costPrompt(message.question, message.where, message.figures));
+    }
+  });
+  costPanel.onDidDispose(() => { costPanel = null; seen.cost = null; });
+  return costPanel;
+}
+
 function watch(context) {
   const folder = home();
   if (!fs.existsSync(folder)) return;
@@ -587,6 +662,16 @@ function watch(context) {
     }, 250);
   });
   context.subscriptions.push({ dispose: () => watcher.close() });
+  // Report Builder writes its page into report/, which the watcher above doesn't see. A missing folder is watched once it exists.
+  const costFolder = path.join(folder, "report");
+  if (!fs.existsSync(costFolder)) return;
+  let costTimer = null;
+  const costWatcher = fs.watch(costFolder, (_, name) => {
+    if (name !== "report.html") return;
+    clearTimeout(costTimer);
+    costTimer = setTimeout(() => { if (costPanel) costPanel.webview.postMessage({ type: "report", html: costHtml() }); }, 250);
+  });
+  context.subscriptions.push({ dispose: () => costWatcher.close() });
 }
 
 function withProgress(message, work) {
@@ -638,14 +723,36 @@ function activate(context) {
     register("dif.whyAt", whyAt),
     register("dif.recordAt", recordAt),
     register("dif.openDecision", openDecision),
-    register("dif.update", () => withProgress("DIF: pulling the bill and rebuilding", async () => {
+    // One Update: the decisions side first, then the cost report when Report Builder is set up here. Each reads the bills it pulls.
+    register("dif.update", () => withProgress("DIF: pulling the bills and rebuilding", async (progress) => {
       try {
+        progress.report({ message: "decisions" });
         await run(["update"]);
+        if (costReady()) {
+          progress.report({ message: "cost report" });
+          await runBuilder(["update"]);
+        }
         vscode.window.showInformationMessage("DIF is up to date.");
       } catch (error) {
         vscode.window.showErrorMessage(`DIF update failed: ${error.message}`);
       }
     })),
+    register("dif.openCostReport", openCostReport),
+    register("dif.exportCostPdf", () => withProgress("DIF: writing the cost report's PDF", async () => {
+      try {
+        const out = await runBuilder(["pdf"]);
+        const pdf = out.trim().split("\n").pop().replace("wrote ", "");
+        const choice = await vscode.window.showInformationMessage(`Saved ${pdf}`, "Open");
+        if (choice) await vscode.env.openExternal(vscode.Uri.file(pdf));
+      } catch (error) {
+        vscode.window.showErrorMessage(`DIF: ${error.message}`);
+      }
+    })),
+    register("dif.openCostInBrowser", () => vscode.env.openExternal(vscode.Uri.file(path.join(home(), "report", "report.html")))),
+    register("dif.askCost", async () => {
+      await showTalk(costTalk());
+      if (side) side.webview.postMessage({ type: "focus" });
+    }),
     register("dif.exportPdf", () => withProgress("DIF: writing the PDF", async () => {
       try {
         const out = await run(["report", "--pdf"]);
