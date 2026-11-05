@@ -2,7 +2,7 @@
   "name": "dif-devtools",
   "displayName": "DIF DevTools",
   "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -26,27 +26,27 @@
     "commands": [
       {
         "command": "dif.openReport",
-        "title": "DIF: Open Decisions Report",
+        "title": "DIF: Open Decision Tracking",
         "icon": "$(checklist)"
       },
       {
         "command": "dif.openCostReport",
-        "title": "DIF: Open Cost Report",
+        "title": "DIF: Open Your Cloud Cost Report",
         "icon": "$(graph)"
       },
       {
         "command": "dif.exportCostPdf",
-        "title": "DIF: Export Cost Report as PDF",
+        "title": "DIF: Export Your Cloud Cost Report as PDF",
         "icon": "$(file-pdf)"
       },
       {
         "command": "dif.openCostInBrowser",
-        "title": "DIF: Open Cost Report in Browser",
+        "title": "DIF: Open Your Cloud Cost Report in Browser",
         "icon": "$(link-external)"
       },
       {
         "command": "dif.askCost",
-        "title": "DIF: Ask About the Cost Report",
+        "title": "DIF: Ask About Your Cloud Cost Report",
         "icon": "$(comment-discussion)"
       },
       {
@@ -56,17 +56,17 @@
       },
       {
         "command": "dif.exportPdf",
-        "title": "DIF: Export Report as PDF",
+        "title": "DIF: Export Decision Tracking as PDF",
         "icon": "$(file-pdf)"
       },
       {
         "command": "dif.openInBrowser",
-        "title": "DIF: Open Report in Browser",
+        "title": "DIF: Open Decision Tracking in Browser",
         "icon": "$(link-external)"
       },
       {
         "command": "dif.ask",
-        "title": "DIF: Ask About These Decisions",
+        "title": "DIF: Ask About Decision Tracking",
         "icon": "$(comment-discussion)"
       },
       {
@@ -191,7 +191,7 @@
         "dif.reportBuilder": {
           "type": "string",
           "default": "",
-          "description": "Report Builder's report.py, for the cost report. Empty means the copy carried in the extension, then dif-report-builder beside the engine named in config.json."
+          "description": "Report Builder's report.py, for Your Cloud Cost Report. Empty means the copy carried in the extension, then dif-report-builder beside the engine named in config.json."
         },
         "dif.agentPath": {
           "type": "string",

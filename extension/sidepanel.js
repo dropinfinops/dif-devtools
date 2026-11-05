@@ -144,7 +144,7 @@ function drawLine(m) {
   const none = el('span');
   if (s.none) none.append(el('span', 'mk'));
   none.append(el('b', null, String(s.none)), ' no decision');
-  const report = el('a', null, 'Report');
+  const report = el('a', null, 'Decision Tracking');
   report.addEventListener('click', () => vscode.postMessage({ type: 'openReport' }));
   $('pline').replaceChildren(part(s.saved, 'saved'), part(s.avoided, 'avoided', 'est'), none, report);
 }

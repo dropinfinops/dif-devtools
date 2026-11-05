@@ -2,7 +2,7 @@
 // A frame written from srcdoc keeps this panel's content policy, so the report's inline scripts get this panel's nonce, and nothing else runs.
 // The same host shows the decisions report and Report Builder's cost report.
 
-function reportPanel(nonce, { title = "Decisions report" } = {}) {
+function reportPanel(nonce, { title = "Decision Tracking" } = {}) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src 'nonce-${nonce}'; frame-src 'self' about: data:">
 <style>

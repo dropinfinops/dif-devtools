@@ -39,8 +39,8 @@ def render(data: Dict[str, Any], masked: bool = False) -> str:
     foot = (f'<footer class="foot"><span>{esc(page["foot"])}</span><span>Data through {esc(page["as_of"])}</span>'
             f'<span>Computed by code, not a model</span><span>DIF DevTools {__version__}</span></footer>')
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<meta name="dif-version" content="{__version__}"><title>Decisions</title><style>{display.stylesheet()}{PAGE_CSS}</style></head><body><div class="dif">'
-            f'<header class="dif-top">{LOGO}<div class="bar"></div><div class="sec">Decisions</div>{tag}<div class="grow"></div>'
+            f'<meta name="dif-version" content="{__version__}"><title>Decision Tracking</title><style>{display.stylesheet()}{PAGE_CSS}</style></head><body><div class="dif">'
+            f'<header class="dif-top">{LOGO}<div class="bar"></div><div class="sec">Decision Tracking</div>{tag}<div class="grow"></div>'
             f'<div class="sec">As of {esc(page["as_of"])}</div></header>'
             f'<details class="dif-menu"><summary>Sections</summary><nav>{nav}</nav></details>'
             f'<div class="dif-layout"><nav class="dif-rail">{nav}</nav><main class="dif-main"><div id="decisions"></div>{foot}</main></div></div>'

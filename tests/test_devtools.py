@@ -790,6 +790,26 @@ class OneConfig(Home):
         self.assertIsNone(config.migrate())
 
 
+class Currency(unittest.TestCase):
+    def _command(self, cfg):
+        from dif_devtools import update
+        seen = []
+        real = update.subprocess.run
+        update.subprocess.run = lambda command, **kw: seen.append(command)
+        try:
+            update.facts(["/bills/aws", "/bills/azure"], cfg, "/engine/dif.py")
+        finally:
+            update.subprocess.run = real
+        return seen[0]
+
+    def test_update_reads_every_bill_in_usd_unless_the_config_says_otherwise(self):
+        command = self._command({})
+        self.assertEqual(command[command.index("--currency") + 1], "USD")
+        self.assertIn("/bills/azure", command)
+        command = self._command({"currency": "CAD"})
+        self.assertEqual(command[command.index("--currency") + 1], "CAD")
+
+
 class Stacks(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -69,9 +69,9 @@ for ids and types only, and is never written to disk.
 python3 devtools.py update      # pull the bills and rebuild everything
 ```
 
-Install the editor extension from the `.vsix`. The DIF panel on the right has three buttons in its title bar: **Cost
-report** (DIF Report Builder's report of your bills), **Decisions report** (this one), and **Update**, which pulls the bills
-and rebuilds both. Typing `/report`, `/decisions` or `/update` in the panel's chat box does the same. The cost report needs
+Install the editor extension from the `.vsix`. The DIF panel on the right has three buttons in its title bar: **Your Cloud Cost Report**
+(DIF Report Builder's report of your bills), **Decision Tracking** (this one), and **Update**, which pulls the bills
+and rebuilds both. Typing `/report`, `/decisions` or `/update` in the panel's chat box does the same. Your Cloud Cost Report needs
 Report Builder set up on the machine; DIF finds it beside the engine, or set `dif.reportBuilder` to its `report.py`.
 
 `update` reads list prices for each block's other option from the AWS Price List, with the first export's profile, which

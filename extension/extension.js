@@ -199,7 +199,7 @@ function showStatus() {
   const none = checked.status ? checked.status.none : 0;
   statusItem.text = none ? `$(circle-filled) DIF · ${none} ${none === 1 ? "move" : "moves"}, no decision` : "DIF";
   statusItem.color = none ? CORAL : undefined;
-  statusItem.tooltip = asOf ? `Bill through ${asOf}. Open the decisions report.` : "No bill yet. Run DIF: Update From the Bill.";
+  statusItem.tooltip = asOf ? `Bill through ${asOf}. Open Decision Tracking.` : "No bill yet. Run DIF: Update From the Bill.";
 }
 
 // The report row for a block, so Report in the editor opens the page at it.
@@ -286,7 +286,7 @@ const codeLenses = {
       // A decided block says what the decision did; a block that moved with nothing on record says so. Both come from the daily check.
       if (said && decision) {
         out.push(new vscode.CodeLens(range, { title: `DIF · ${said}`, command: "dif.whyAt", arguments: [key] }), why,
-          new vscode.CodeLens(range, { title: "Report", command: "dif.openReport", arguments: [rowFor(key)] }));
+          new vscode.CodeLens(range, { title: "Decision Tracking", command: "dif.openReport", arguments: [rowFor(key)] }));
         continue;
       }
       if (said) {
@@ -334,14 +334,14 @@ function blockTalk(key) {
 }
 
 function reportTalk(target) {
-  const talk = conversation(REPORT, () => ({ target: { button: "Ask", resource: "The decisions report", project: "Decisions" } }));
+  const talk = conversation(REPORT, () => ({ target: { button: "Ask", resource: "Decision Tracking", project: "Decision Tracking" } }));
   if (target) talk.target = target;
   return talk;
 }
 
 function costTalk(where) {
-  const talk = conversation(COST, () => ({ target: { button: "Ask", resource: "The cost report", project: "Cost report" } }));
-  if (where) talk.target = { button: "Ask", resource: where, project: "Cost report" };
+  const talk = conversation(COST, () => ({ target: { button: "Ask", resource: "Your Cloud Cost Report", project: "Your Cloud Cost Report" } }));
+  if (where) talk.target = { button: "Ask", resource: where, project: "Your Cloud Cost Report" };
   return talk;
 }
 
@@ -668,7 +668,7 @@ function openReport(row, column) {
     if (reveal) panel.webview.postMessage({ type: "reveal", id: reveal });
     return panel;
   }
-  panel = vscode.window.createWebviewPanel(PANEL, "DIF report", { viewColumn: column, preserveFocus: column !== vscode.ViewColumn.Beside }, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  panel = vscode.window.createWebviewPanel(PANEL, "Decision Tracking", { viewColumn: column, preserveFocus: column !== vscode.ViewColumn.Beside }, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
   panel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
   panel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"));
   panel.webview.onDidReceiveMessage((message) => {
@@ -693,7 +693,7 @@ function costHtml() {
   const why = !reportBuilder() ? "DIF couldn't find Report Builder. Reinstall DIF DevTools, which carries it."
     : !costReady() ? "No bills connected yet. Run <b>DIF: Connect Your Clouds</b> from the Command Palette, or type <code>/connect</code> in the DIF panel."
     : pulls.length && !pulls.some((b) => b.has_files) ? `No bill has arrived yet.<ul>${waiting}</ul>The next Update reads each one once its cloud delivers it.`
-    : "No cost report yet. Press Update in the DIF panel.";
+    : "Your Cloud Cost Report isn't built yet. Press Update in the DIF panel.";
   return `<!doctype html><body style='font-family:sans-serif;padding:24px;color:#1f2430;line-height:1.5'>${why}</body>`;
 }
 
@@ -704,9 +704,9 @@ function openCostReport(column) {
     costPanel.reveal();
     return costPanel;
   }
-  costPanel = vscode.window.createWebviewPanel(COST_PANEL, "DIF cost report", column, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  costPanel = vscode.window.createWebviewPanel(COST_PANEL, "Your Cloud Cost Report", column, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
   costPanel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
-  costPanel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"), { title: "Cost report" });
+  costPanel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"), { title: "Your Cloud Cost Report" });
   costPanel.webview.onDidReceiveMessage(async (message) => {
     if (message.type === "ready") costPanel.webview.postMessage({ type: "report", html: costHtml() });
     if (message.type === "rendered") seen.cost = message;
@@ -825,7 +825,7 @@ async function connect(message) {
     }
     const rows = await checkRows();
     seen.connected = { held, rows };
-    postConnect({ type: "checks", rows, title: held ? "Connected. Both reports are open" : "Connected. Waiting for the first bill" });
+    postConnect({ type: "checks", rows, title: held ? "Connected. Decision Tracking and Your Cloud Cost Report are open" : "Connected. Waiting for the first bill" });
   } catch (error) {
     seen.connected = { error: error.message };
     postConnect({ type: "failed", text: error.message });
@@ -936,7 +936,7 @@ function activate(context) {
     register("dif.connect", () => openConnect()),
     register("dif.checkSetup", () => openConnect("check")),
     register("dif.openCostReport", openCostReport),
-    register("dif.exportCostPdf", () => withProgress("DIF: writing the cost report's PDF", async () => {
+    register("dif.exportCostPdf", () => withProgress("DIF: writing Your Cloud Cost Report as a PDF", async () => {
       try {
         const out = await runBuilder(["pdf"]);
         const pdf = out.trim().split("\n").pop().replace("wrote ", "");

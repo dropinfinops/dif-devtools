@@ -110,7 +110,7 @@ async function run() {
   const rendered = await until(() => api.seen.rendered, "report drawn in the panel");
   console.log("report panel:", JSON.stringify(rendered));
   assert.ok(rendered.height > 400, "the report drew inside the panel");
-  assert.strictEqual(rendered.title, "Decisions");
+  assert.strictEqual(rendered.title, "Decision Tracking");
   assert.ok(rendered.rows > 0, "the report's own script laid out its rows inside the panel");
   assert.ok(rendered.actions > 0, "and their buttons, since it's in the editor");
 

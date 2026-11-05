@@ -7,7 +7,7 @@ dif-devtools: real bill context while you work, and a report that builds itself.
     python3 devtools.py connect-stacks FILE  add the stacks listed in FILE (as find-stacks printed them) to the config
     python3 devtools.py update               pull the bills and rebuild everything
     python3 devtools.py update --no-pull     rebuild from the bills already here
-    python3 devtools.py report [--pdf]       redraw the decisions report
+    python3 devtools.py report [--pdf]       redraw Decision Tracking
     python3 devtools.py blocks               put cost on Terraform blocks
     python3 devtools.py fork --file F --block B   both sides of a decision on this block, worked out by code
     python3 devtools.py decide ...           record a block's decision in the repo

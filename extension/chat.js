@@ -21,7 +21,7 @@ const BLOCK_RULES = [
 ].join(" ");
 
 const REPORT_RULES = [
-  "You are DIF, inside the person's editor, in the panel beside their decisions report.",
+  "You are DIF, inside the person's editor, in the panel beside Decision Tracking, their record of cost decisions.",
   "The report shows what was decided on each Terraform block, what each decision changed on the bill, and what moved with no decision.",
   "decisions.json holds it all, blocks.json each block's bill, and facts/ the bill itself. You can read files but can't change anything.",
   "Answer in under 120 words unless asked for more. Plain words, no preamble.",
@@ -137,7 +137,7 @@ function shellPath(name) {
 }
 
 const COST_RULES = [
-  "You are DIF, inside the person's editor, in the panel beside their cost report, drawn by DIF Report Builder from their bills.",
+  "You are DIF, inside the person's editor, in the panel beside Your Cloud Cost Report, drawn by DIF Report Builder from their bills.",
   "The report shows spend by cloud, service, product, team and month, from the bill. A question from a button in the report comes with the",
   "numbers that part of the page shows, worked out by the report's code: answer from those first, and quote them as they are.",
   "For more, facts/ holds the bill's facts over 30-day windows: start with facts/brief.md, then read only the section file it names. Those",

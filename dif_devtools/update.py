@@ -14,8 +14,11 @@ def pull(engine: str) -> None:
 
 
 def facts(folders: List[str], cfg: Dict[str, Any], engine: str) -> None:
-    # One currency: the engine never adds two together. auto keeps the one most bills use and lists the rest in facts.json.
-    command = [sys.executable, engine, "facts"] + folders + ["--out", config.path("facts.json"), "--currency", "auto"]
+    # Every amount in one currency, the shared config's (USD unless it says otherwise), the same one Your Cloud Cost Report
+    # uses. With USD the engine reads every bill and converts each row with its bill's own figures; facts.json lists what it
+    # converted and anything left out, and the brief says so.
+    command = [sys.executable, engine, "facts"] + folders + ["--out", config.path("facts.json"),
+                                                             "--currency", cfg.get("currency") or "USD"]
     if cfg.get("as_of"):
         command += ["--as-of", cfg["as_of"]]
     subprocess.run(command, check=True, cwd=os.path.dirname(engine))

@@ -58,7 +58,7 @@ test("the agent is told which button, resource and project, and not to pass gues
 test("the same button works on blocks that stopped billing together, and names each one", () => {
   const target = { stack: "DIF platform", last_day: "2026-10-09", addresses: ["module.core.aws_kms_key.a", "module.core.aws_s3_bucket.b"] };
   const text = lens.whyEventPrompt(target);
-  for (const part of ["Why? button on 2 blocks that stopped billing in DIF platform", "the decisions report", "2026-10-09", "module.core.aws_s3_bucket.b", "a guess"]) {
+  for (const part of ["Why? button on 2 blocks that stopped billing in DIF platform", "Decision Tracking", "2026-10-09", "module.core.aws_s3_bucket.b", "a guess"]) {
     assert.ok(text.includes(part), part);
   }
 });

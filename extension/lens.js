@@ -127,7 +127,7 @@ function blockTarget(block, button = "Why?") {
 
 // A row on the decisions report for blocks that stopped billing together: the stack, and how many blocks.
 function eventTarget(target) {
-  return { button: "Why?", resource: `${target.addresses.length} blocks that stopped billing`, project: target.stack, where: "the decisions report" };
+  return { button: "Why?", resource: `${target.addresses.length} blocks that stopped billing`, project: target.stack, where: "Decision Tracking" };
 }
 
 function targetLabel(target) {
@@ -228,7 +228,7 @@ function oneLine(value, most) {
 function costPrompt(question, where, figures) {
   const rows = (Array.isArray(figures) ? figures : []).slice(0, 30)
     .filter((f) => Array.isArray(f) && f.length === 2).map((f) => [oneLine(f[0], 80), oneLine(f[1], 160)]).filter((f) => f[0] && f[1]);
-  const lines = [oneLine(question, 300), "", `Asked from the cost report${where ? `, ${oneLine(where, 120)}` : ""}.`];
+  const lines = [oneLine(question, 300), "", `Asked from Your Cloud Cost Report${where ? `, ${oneLine(where, 120)}` : ""}.`];
   if (rows.length) lines.push("Numbers that part of the page shows, worked out by the report's code. Quote them as they are:", ...rows.map(([k, v]) => `- ${k}: ${v}`));
   else lines.push("The page sent no numbers with this question.");
   return lines.join("\n");
