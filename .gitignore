@@ -4,3 +4,7 @@ node_modules/
 *.vsix
 .vscode-test/
 .DS_Store
+engine/
+report-builder/
+runtime/
+build/

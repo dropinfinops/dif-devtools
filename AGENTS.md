@@ -9,6 +9,18 @@ one DIF panel on the right (`extension/sidepanel.js`, `viewsContainers.secondary
 report. There's one button, Why?, and its target always says which button, which resource and which project (`blockTarget`,
 `eventTarget` in `extension/lens.js`). Reuse it for new surfaces.
 
+## Install and setup
+
+- The Mac package carries everything DIF runs on: Python and DuckDB in `runtime/`, dif-engine in `engine/`, Report Builder in
+  `report-builder/`, built by `npm run package:mac` (`scripts/package-mac.mjs`, pinned and checked by SHA-256). Nothing is
+  downloaded when the extension runs. A person brings VS Code and the cloud sign-ins they already have.
+- Setup is the Connect screen (`extension/connect.js`), which opens by itself the first time nothing is connected: dif-engine
+  finds the bills, `dif_devtools/stacks.py` finds the Terraform stacks, everything worth reading is ticked, and one button
+  connects, runs the first Update and opens both reports. Nothing is typed. `DIF: Check Setup` (or `/check`) shows each piece.
+- `~/.dif/config.json` is the one config. `config.migrate` folds an older machine's two configs into it, keeping both as backups.
+- `npm run test:connect` drives the Connect page in Chrome. `extension/test/first-run.js` runs the whole install in VS Code
+  from an empty DIF folder, against real clouds, by hand.
+
 ## Changing the code
 
 - `python3 -m unittest discover -s tests` and `npm test` run everything. `npm run test:page` drives the real report panel in

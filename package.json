@@ -2,7 +2,7 @@
   "name": "dif-devtools",
   "displayName": "DIF DevTools",
   "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -84,6 +84,16 @@
       {
         "command": "dif.openDecision",
         "title": "DIF: Open Decision Record"
+      },
+      {
+        "command": "dif.connect",
+        "title": "DIF: Connect Your Clouds",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "dif.checkSetup",
+        "title": "DIF: Check Setup",
+        "icon": "$(pulse)"
       }
     ],
     "menus": {
@@ -175,8 +185,8 @@
         },
         "dif.python": {
           "type": "string",
-          "default": "python3",
-          "description": "The Python to run DIF with."
+          "default": "",
+          "description": "The Python to run DIF with. Empty means the Python the Mac package carries, then python3."
         },
         "dif.reportBuilder": {
           "type": "string",
@@ -218,7 +228,10 @@
     "test": "node --test extension/test/lens.test.js extension/test/chat.test.js extension/test/record.test.js extension/test/manifest.test.js tests/display.test.js",
     "test:editor": "node extension/test/run.js",
     "test:page": "node tests/page.test.mjs",
-    "package": "npx --yes @vscode/vsce@3.6.0 package --allow-missing-repository --no-dependencies"
+    "package": "npx --yes @vscode/vsce@3.6.0 package --allow-missing-repository --no-dependencies",
+    "test:connect": "node tests/connect.test.mjs",
+    "package:mac": "node scripts/package-mac.mjs darwin-arm64",
+    "package:mac-intel": "node scripts/package-mac.mjs darwin-x64"
   },
   "devDependencies": {
     "@vscode/test-electron": "2.5.2"

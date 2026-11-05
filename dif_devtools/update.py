@@ -1,4 +1,5 @@
-"""The daily step: pull each bill, rebuild the facts, and rebuild everything that reads them."""
+"""The daily step: pull each bill (dif-engine does it, once for every DIF tool), rebuild the facts, and rebuild everything
+that reads them."""
 import os
 import subprocess
 import sys
@@ -6,23 +7,18 @@ from typing import Any, Dict, List
 
 from . import blocks, config, decisions, prices, report
 
-aws_env = config.aws_env
+def pull(engine: str) -> None:
+    """Every bill in the config, read-only, with the sign-ins on this machine. dif-engine writes how each went to pulls.json."""
+    subprocess.run([sys.executable, engine, "pull", "--config", config.path("config.json"), "--status", config.path("pulls.json")],
+                   check=True, cwd=os.path.dirname(engine))
 
 
-def sync(export: Dict[str, Any]) -> str:
-    """Mirror one export. --delete matters: an overwriting export can rename files, and a stale file would double-count."""
-    folder = config.path("bills", export["name"])
-    os.makedirs(folder, exist_ok=True)
-    subprocess.run(["aws", "s3", "sync", export["s3"], folder, "--delete", "--only-show-errors", "--exclude", "*", "--include", "*.parquet"],
-                   env=aws_env(export["profile"]), check=True)
-    return folder
-
-
-def facts(folders: List[str], cfg: Dict[str, Any]) -> None:
-    command = [sys.executable, cfg["engine"], "facts"] + folders + ["--out", config.path("facts.json")]
+def facts(folders: List[str], cfg: Dict[str, Any], engine: str) -> None:
+    # One currency: the engine never adds two together. auto keeps the one most bills use and lists the rest in facts.json.
+    command = [sys.executable, engine, "facts"] + folders + ["--out", config.path("facts.json"), "--currency", "auto"]
     if cfg.get("as_of"):
         command += ["--as-of", cfg["as_of"]]
-    subprocess.run(command, check=True, cwd=os.path.dirname(cfg["engine"]))
+    subprocess.run(command, check=True, cwd=os.path.dirname(engine))
 
 
 def price(profile: str) -> str:
@@ -48,18 +44,19 @@ def rebuild(profile: str = "") -> List[str]:
     return done
 
 
-def run(pull: bool = True) -> None:
+def run(pull_bills: bool = True) -> None:
     cfg = config.load()
-    if not cfg.get("engine"):
-        raise SystemExit("Set engine and exports in ~/.dif/config.json first. Run: python3 devtools.py init")
-    folders = []
-    for export in cfg.get("exports", []):
-        if pull and export.get("s3"):
-            print(f"pulling {export['name']}")
-            folders.append(sync(export))
-        else:
-            folders.append(export.get("folder") or config.path("bills", export["name"]))
-    facts(folders, cfg)
-    profile = next((e["profile"] for e in cfg.get("exports", []) if e.get("profile")), "") if pull else ""
+    if not cfg.get("bills"):
+        raise SystemExit("No bills set up yet. Open the DIF panel and press Connect, or run: python3 devtools.py init")
+    engine = config.engine(cfg)
+    if pull_bills:
+        pull(engine)
+    folders = config.bill_folders(cfg)
+    if not folders:
+        print("no bill has arrived yet: nothing to rebuild")
+        return
+    facts(folders, cfg, engine)
+    # List prices are read with the first AWS bill's profile, which needs pricing:GetProducts.
+    profile = next((b.get("profile", "") for b in cfg.get("bills", []) if b.get("aws_s3") and b.get("profile")), "") if pull_bills else ""
     for line in rebuild(profile):
         print(f"built {line}")

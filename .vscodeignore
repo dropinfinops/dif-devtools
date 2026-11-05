@@ -9,3 +9,6 @@
 !media/dif.svg
 !dif_devtools/*.py
 !dif_devtools/assets/**
+!engine/**
+!report-builder/**
+!runtime/**

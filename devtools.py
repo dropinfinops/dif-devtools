@@ -2,7 +2,9 @@
 """
 dif-devtools: real bill context while you work, and a report that builds itself.
 
-    python3 devtools.py init                 set up ~/.dif
+    python3 devtools.py init                 set up ~/.dif, folding a machine's older configs into one
+    python3 devtools.py find-stacks DIR...   the Terraform stacks under these folders, as JSON
+    python3 devtools.py connect-stacks FILE  add the stacks listed in FILE (as find-stacks printed them) to the config
     python3 devtools.py update               pull the bills and rebuild everything
     python3 devtools.py update --no-pull     rebuild from the bills already here
     python3 devtools.py report [--pdf]       redraw the decisions report
@@ -10,25 +12,29 @@ dif-devtools: real bill context while you work, and a report that builds itself.
     python3 devtools.py fork --file F --block B   both sides of a decision on this block, worked out by code
     python3 devtools.py decide ...           record a block's decision in the repo
     python3 devtools.py check                check every decision against the bill
-    python3 devtools.py doctor               check what this needs is installed
+    python3 devtools.py doctor [--json]      check what this needs is installed, and how each bill's last pull went
 
 Needs Python 3.9 or later. No other packages. Reads files on this machine; `update` is the only step that reaches
-the cloud: to copy your own bill exports, and to read list prices from the AWS Price List, with the AWS CLI.
+the cloud: dif-engine pulls your own bill exports, and list prices are read from the AWS Price List, with the AWS CLI.
 """
 import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 
-from dif_devtools import blocks, card, config, decisions, report, update
+from dif_devtools import blocks, card, config, decisions, report, stacks, update
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = {"title": "Cloud spend", "engine": "", "exports": [], "stacks": [], "accounts": {}}
+TEMPLATE = {"title": "Cloud spend", "bills": [], "stacks": [], "accounts": {}}
 
 
 def init() -> int:
     os.makedirs(config.home(), exist_ok=True)
+    folded = config.migrate()
+    if folded:
+        print(folded)
     if not os.path.exists(config.path("config.json")):
         config.write_json(TEMPLATE, "config.json")
     with open(os.path.join(HERE, "dif_devtools", "assets", "chat.md"), encoding="utf-8") as fh:
@@ -36,18 +42,112 @@ def init() -> int:
     for name in ("AGENTS.md", "CLAUDE.md"):
         with open(config.path(name), "w", encoding="utf-8") as fh:
             fh.write(text)
-    print(f"ready: {config.home()}. Edit config.json, then run: python3 devtools.py update")
+    print(f"ready: {config.home()}. Open the DIF panel in VS Code and press Connect, then Update.")
     return 0
 
 
-def doctor() -> int:
-    needed = {"python3": sys.executable, "duckdb": shutil.which("duckdb"), "aws": shutil.which("aws"), "browser for PDF": report.find_browser()}
-    for name, found in needed.items():
-        print(f"{name:16} {found or 'missing'}")
+def _version(command: str) -> str:
+    try:
+        out = subprocess.run([command, "--version"], capture_output=True, text=True, timeout=20)
+        return (out.stdout or out.stderr).strip().split("\n")[0][:60]
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def checks() -> list:
+    """Each thing DIF needs, as one row: working, missing with its one fix, or waiting. The editor's Check setup shows these."""
+    rows = []
+
+    def row(area, name, ok, text, fix=""):
+        rows.append({"area": area, "name": name, "ok": ok, "text": text, "fix": fix})
+
+    py = sys.version_info >= (3, 9)
+    row("Runs on", "Python", py, f"{sys.version.split()[0]} at {sys.executable}", "" if py else "DIF needs Python 3.9 or later.")
+    duck = shutil.which("duckdb")
+    row("Runs on", "DuckDB", bool(duck), f"{_version('duckdb')} at {duck}" if duck else "missing",
+        "" if duck else "Reinstall DIF DevTools: the Mac package carries DuckDB.")
     cfg = config.load()
-    print(f"{'engine':16} {cfg.get('engine') or 'not set in config.json'}")
-    print(f"{'bills':16} {len(cfg.get('exports', []))}, stacks {len(cfg.get('stacks', []))}")
-    return 0 if needed["duckdb"] and cfg.get("engine") else 2
+    try:
+        row("Runs on", "dif-engine", True, config.engine(cfg))
+    except SystemExit as error:
+        row("Runs on", "dif-engine", False, "missing", str(error))
+    browser = report.find_browser()
+    row("Runs on", "Browser for PDFs", bool(browser), browser or "missing",
+        "" if browser else "Install Chrome, Edge or Chromium to save PDFs. Everything else works without one.")
+    for tool, cloud in (("aws", "AWS"), ("az", "Azure"), ("bq", "GCP")):
+        found = shutil.which(tool)
+        used = any(update_cloud(b) == cloud for b in cfg.get("bills", []))
+        if found or used:
+            row("Clouds", f"{cloud} CLI", bool(found), found or "missing",
+                "" if found else {"AWS": "Install the AWS CLI: https://aws.amazon.com/cli/",
+                                  "Azure": "Install the Azure CLI: https://aka.ms/installazurecli",
+                                  "GCP": "Install the Google Cloud CLI: https://cloud.google.com/sdk"}[cloud])
+    statuses = {s.get("name"): s for s in (config.read_json("pulls.json", default={}) or {}).get("bills", [])}
+    for bill in cfg.get("bills", []):
+        last = statuses.get(bill.get("name"))
+        if not last:
+            row("Bills", bill.get("name"), None, "not pulled yet: press Update")
+        elif not last.get("ok"):
+            row("Bills", bill.get("name"), False, "last pull failed" + (", using what's held" if last.get("has_files") else ""),
+                last.get("error", ""))
+        elif not last.get("has_files"):
+            row("Bills", bill.get("name"), None, last.get("note") or "no bill files yet",
+                "Nothing to do: the next Update reads it once the cloud delivers it.")
+        else:
+            months = last.get("months") or []
+            span = f"{months[0]} to {months[-1]}" if months else ""
+            row("Bills", bill.get("name"), True, ", ".join(x for x in (span, last.get("note", "")) if x) or "pulled",)
+    if not cfg.get("bills"):
+        row("Bills", "Bills", False, "none set up", "Press Connect in the DIF panel.")
+    for stack in cfg.get("stacks", []):
+        if stack.get("s3_state"):
+            row("Stacks", stack.get("name"), True, f"state in {stack['s3_state']}, read at Update")
+        else:
+            state = os.path.join(stack.get("root", ""), stack.get("state", "terraform.tfstate"))
+            ok = os.path.exists(state)
+            row("Stacks", stack.get("name"), ok, state if ok else f"no state file at {state}",
+                "" if ok else "Apply the stack once, or point its state at the right file.")
+    return rows
+
+
+def update_cloud(bill: dict) -> str:
+    return "AWS" if bill.get("aws_s3") else "Azure" if bill.get("azure") else "GCP" if bill.get("bigquery") else ""
+
+
+def doctor(as_json: bool = False) -> int:
+    rows = checks()
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    for r in rows:
+        mark = {True: "ok", False: "NO", None: ".."}[r["ok"]]
+        print(f"{mark:3} {r['area']:8} {r['name'][:28]:28} {r['text']}" + (f"\n    {r['fix']}" if r["fix"] and r["ok"] is False else ""))
+    return 0 if all(r["ok"] is not False for r in rows) else 2
+
+
+def find_stacks(args: argparse.Namespace) -> int:
+    found = stacks.find(args.folders)
+    known = {os.path.abspath(os.path.expanduser(s.get("root", ""))) for s in config.load().get("stacks", [])}
+    profiles = []
+    if shutil.which("aws") and any(s.get("s3_state") and not s.get("profile") for s in found["stacks"]):
+        out = subprocess.run(["aws", "configure", "list-profiles"], capture_output=True, text=True)
+        profiles = out.stdout.split()
+    stacks.pick_profiles(found["stacks"], profiles)
+    for stack in found["stacks"]:
+        stack["known"] = os.path.abspath(stack["root"]) in known
+        stack["resources"] = stacks.resources(stack)
+    print(json.dumps(found, indent=2))
+    return 0
+
+
+def connect_stacks(args: argparse.Namespace) -> int:
+    with open(args.file, encoding="utf-8") as fh:
+        chosen = json.load(fh)
+    cfg = config.load()
+    done = stacks.merge(cfg, chosen)
+    config.write_json(cfg, "config.json")
+    print(json.dumps(done))
+    return 0
 
 
 def report_command(args: argparse.Namespace) -> int:
@@ -102,7 +202,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="dif-devtools")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
-    sub.add_parser("doctor")
+    doc = sub.add_parser("doctor")
+    doc.add_argument("--json", action="store_true")
+    found = sub.add_parser("find-stacks")
+    found.add_argument("folders", nargs="+")
+    joined = sub.add_parser("connect-stacks")
+    joined.add_argument("file", help="a JSON list of stacks, as find-stacks printed them")
     pull = sub.add_parser("update")
     pull.add_argument("--no-pull", action="store_true", help="rebuild from the bills already on this machine")
     draw = sub.add_parser("report")
@@ -135,11 +240,12 @@ def main() -> int:
     if args.command == "init":
         return init()
     if args.command == "doctor":
-        return doctor()
+        return doctor(args.json)
     if args.command == "update":
-        update.run(pull=not args.no_pull)
+        update.run(pull_bills=not args.no_pull)
         return 0
-    return {"report": report_command, "blocks": blocks_command, "decide": decide, "fork": fork, "check": check}[args.command](args)
+    return {"report": report_command, "blocks": blocks_command, "decide": decide, "fork": fork, "check": check,
+            "find-stacks": find_stacks, "connect-stacks": connect_stacks}[args.command](args)
 
 
 if __name__ == "__main__":

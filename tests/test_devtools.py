@@ -15,7 +15,8 @@ from datetime import date, timedelta
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import dif_devtools  # noqa: E402
-from dif_devtools import blocks, card, config, decisions, display, page, prices, report  # noqa: E402
+from dif_devtools import blocks, card, config, decisions, display, page, prices, report, stacks  # noqa: E402
+import devtools  # noqa: E402
 
 BEDROCK = "Claude Haiku 4.5 (Amazon Bedrock Edition)"
 SONNET = "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
@@ -746,6 +747,110 @@ class Decisions(unittest.TestCase):
         self.bill("2026-10-03", {f"2026-09-{d}": 1.0 for d in range(20, 31)} | {"2026-10-01": 1.0, "2026-10-02": 1.0, "2026-10-03": 1.0})
         result = decisions.check()
         self.assertEqual((result["accuracy"], result["accuracy_count"]), ("±25%", 1))
+
+
+class OneConfig(Home):
+    """A machine set up before 0.6 had two configs. They fold into one, and nothing pulled is lost."""
+
+    def test_two_configs_fold_into_one_and_both_are_kept_as_backups(self):
+        config.write_json({"title": "Cloud spend", "engine": "/x/dif.py", "stacks": [{"name": "s", "root": self.repo}],
+                           "exports": [{"name": "9012", "profile": "p", "s3": "s3://b/x/data/"},
+                                       {"name": "only-devtools", "profile": "p", "s3": "s3://c/y/data/"}]}, "config.json")
+        config.write_json({"title": "Cloud consumption", "currency": "CAD", "calendar": {"week_starts": "Friday"},
+                           "bills": [{"name": "AWS 9012", "folder": "~/.dif/bills/9012", "aws_s3": "s3://b/x/data/", "profile": "p"},
+                                     {"name": "GCP g", "folder": "~/.dif/bills/gcp-g", "bigquery": "g.d.t"}],
+                           "identities": [{"cloud": "AWS", "profile": "p"}]}, "report", "config.json")
+        self.assertIn("folded 3 bills", config.migrate())
+        cfg = config.load()
+        self.assertNotIn("exports", cfg)
+        # A DevTools-only export keeps the folder DevTools pulled it into: bills/<name> in the DIF folder.
+        self.assertEqual([b["folder"] for b in cfg["bills"]], ["~/.dif/bills/9012", "~/.dif/bills/gcp-g", "bills/only-devtools"])
+        self.assertEqual((cfg["title"], cfg["report_title"], cfg["currency"]), ("Cloud spend", "Cloud consumption", "CAD"))
+        self.assertEqual(cfg["stacks"], [{"name": "s", "root": self.repo}])
+        self.assertFalse(os.path.exists(config.path("report", "config.json")))
+        self.assertTrue(os.path.exists(config.path("report", config.BACKUP)))
+        self.assertTrue(os.path.exists(config.path(config.BACKUP)))
+        self.assertIsNone(config.migrate())
+
+    def test_one_export_listed_by_both_tools_is_one_bill_whatever_its_folder_says(self):
+        config.write_json({"stacks": [], "exports": [{"name": "9012", "profile": "p", "s3": "s3://b/x/data/"}]}, "config.json")
+        elsewhere = os.path.join(self.tmp.name, "elsewhere")
+        config.write_json({"bills": [{"name": "AWS 9012", "folder": elsewhere, "aws_s3": "s3://b/x/data", "profile": "p"}]},
+                          "report", "config.json")
+        config.migrate()
+        cfg = config.load()
+        self.assertEqual(len(cfg["bills"]), 1)
+        cfg["bills"].append(dict(cfg["bills"][0], name="copy", folder="bills/copy"))
+        for bill in cfg["bills"]:
+            os.makedirs(config.bill_folder(bill), exist_ok=True)
+            open(os.path.join(config.bill_folder(bill), "x.parquet"), "w").close()
+        self.assertEqual(len(config.bill_folders(cfg)), 1, "a bill listed twice is read once")
+
+    def test_a_new_machine_has_nothing_to_fold(self):
+        self.assertIsNone(config.migrate())
+
+
+class Stacks(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def folder(self, name, files):
+        path = os.path.join(self.tmp.name, *name.split("/"))
+        os.makedirs(path, exist_ok=True)
+        for file, text in files.items():
+            with open(os.path.join(path, file), "w") as fh:
+                fh.write(text)
+        return path
+
+    def test_backends_and_state_files_make_stacks_and_modules_dont(self):
+        s3 = self.folder("web", {"main.tf": 'terraform {\n  backend "s3" {\n    bucket = "tf"\n    key    = "web/terraform.tfstate"\n'
+                                            '    region = "us-east-1"\n  }\n}\n'})
+        local = self.folder("db", {"main.tf": 'resource "aws_db_instance" "d" {}\n', "terraform.tfstate":
+                                   json.dumps({"resources": [{"mode": "managed", "instances": [{}]}, {"mode": "data", "instances": [{}]}]})})
+        self.folder("db/modules/net", {"main.tf": 'variable "x" {}\n'})
+        self.folder("gcs", {"main.tf": 'terraform {\n  backend "gcs" {\n    bucket = "b"\n  }\n}\n'})
+        self.folder("app/.terraform/modules/x", {"main.tf": 'terraform {\n  backend "s3" {\n bucket = "z"\n key = "k"\n }\n}\n'})
+        self.folder("ref", {"main.tf": 'data "terraform_remote_state" "x" {\n  backend = "s3"\n}\n'})
+        found = stacks.find([self.tmp.name])
+        by_name = {s["name"]: s for s in found["stacks"]}
+        self.assertEqual(sorted(by_name), ["db", "web"])
+        self.assertEqual(by_name["web"]["s3_state"], "s3://tf/web/terraform.tfstate")
+        self.assertEqual(by_name["db"]["root"], local)
+        self.assertEqual(stacks.resources(by_name["db"]), 1)
+        self.assertEqual(len(found["notes"]), 1)
+        self.assertIn("gcs backend", found["notes"][0])
+
+    def test_s3_state_with_no_profile_gets_the_first_profile_that_can_read_it(self):
+        found = [{"name": "web", "root": "/r", "s3_state": "s3://tf/k"}, {"name": "x", "root": "/x", "s3_state": "s3://no/k"}]
+        stacks.pick_profiles(found, ["a", "b"], can_read=lambda uri, p: uri == "s3://tf/k" and p == "b")
+        self.assertEqual(found[0]["profile"], "b")
+        self.assertIn("No AWS profile", found[1]["unreadable"])
+
+    def test_a_stack_already_in_the_config_keeps_its_team_and_product(self):
+        cfg = {"stacks": [{"name": "Platform", "root": "/r/web", "state": "terraform.tfstate.backup", "team": "platform"}]}
+        done = stacks.merge(cfg, [{"name": "web", "root": "/r/web", "state": "terraform.tfstate", "known": True, "resources": 0},
+                                  {"name": "db", "root": "/r/db", "state": "terraform.tfstate", "resources": 3}])
+        self.assertEqual(done, {"added": ["db"], "kept": ["web"]})
+        self.assertEqual(cfg["stacks"][0]["team"], "platform")
+        self.assertEqual(cfg["stacks"][1], {"name": "db", "root": "/r/db", "state": "terraform.tfstate"})
+
+
+class Checks(Home):
+    def test_each_bill_says_how_its_last_pull_went(self):
+        config.write_json({"stacks": [], "bills": [{"name": "AWS 9012", "folder": "~/x", "aws_s3": "s3://b/x/data/"},
+                                                   {"name": "Azure e", "folder": "~/y", "azure": {"account": "st"}},
+                                                   {"name": "GCP g", "folder": "~/z", "bigquery": "g.d.t"}]}, "config.json")
+        config.write_json({"bills": [
+            {"name": "AWS 9012", "ok": False, "error": "The AWS sign-in has expired. Sign in again: aws sso login", "has_files": True},
+            {"name": "Azure e", "ok": True, "note": "the export hasn't delivered a run yet", "has_files": False}]}, "pulls.json")
+        rows = {r["name"]: r for r in devtools.checks() if r["area"] == "Bills"}
+        self.assertIs(rows["AWS 9012"]["ok"], False)
+        self.assertIn("aws sso login", rows["AWS 9012"]["fix"])
+        self.assertIn("using what's held", rows["AWS 9012"]["text"])
+        self.assertIsNone(rows["Azure e"]["ok"])
+        self.assertIn("hasn't delivered", rows["Azure e"]["text"])
+        self.assertIn("press Update", rows["GCP g"]["text"])
 
 
 if __name__ == "__main__":

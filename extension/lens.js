@@ -213,7 +213,7 @@ function hoverActions(key, { offer = false, record = null } = {}) {
 }
 
 // What the panel's chat box does with a slash word. Code handles these; they never reach the model.
-const SLASH = { "/report": "cost", "/cost": "cost", "/decisions": "decisions", "/update": "update" };
+const SLASH = { "/report": "cost", "/cost": "cost", "/decisions": "decisions", "/update": "update", "/connect": "connect", "/check": "check" };
 
 function slashCommand(text) {
   return SLASH[String(text || "").trim().toLowerCase()] || null;

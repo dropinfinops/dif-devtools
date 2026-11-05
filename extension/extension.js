@@ -9,12 +9,14 @@ const path = require("path");
 const chat = require("./chat");
 const lens = require("./lens");
 const record = require("./record");
-const { toHtml } = require("./markdown");
+const { escapeHtml, toHtml } = require("./markdown");
 const { reportPanel } = require("./panel");
+const { connectPage, sourceKey } = require("./connect");
 const { sidePanel } = require("./sidepanel");
 
 const PANEL = "difReport";
 const COST_PANEL = "difCostReport";
+const CONNECT_PANEL = "difConnect";
 const SIDE_VIEW = "dif.panel";
 const REPORT = "report";
 const COST = "cost";
@@ -35,6 +37,8 @@ let costSettings = {};
 let asOf = null;
 let panel = null;
 let costPanel = null;
+let connectPanel = null;
+let found = null;
 let side = null;
 let shown = null;
 let statusItem = null;
@@ -47,7 +51,7 @@ let reviews = 0;
 const talks = new Map();
 const committed = new Map();
 const lensChanged = new vscode.EventEmitter();
-const seen = { rendered: null, cost: null, side: null, statuses: new Set() };
+const seen = { rendered: null, cost: null, side: null, statuses: new Set(), connected: null };
 
 function settings() {
   return vscode.workspace.getConfiguration("dif");
@@ -61,33 +65,94 @@ function devtools() {
   return path.join(extensionPath, "devtools.py");
 }
 
+// What the Mac package carries, so nothing has to be installed first: Python and DuckDB in runtime/, and dif-engine and
+// Report Builder beside the extension's own code. A package without them (the universal one, or the repo) uses what's on PATH.
+function carried(...parts) {
+  const file = path.join(extensionPath, ...parts);
+  return fs.existsSync(file) ? file : null;
+}
+
 function python() {
-  return settings().get("python") || "python3";
+  return settings().get("python") || carried("runtime", "python", "bin", "python3") || "python3";
+}
+
+function engineScript() {
+  const configured = (readHome("config.json") || {}).engine;
+  const candidates = [configured, carried("engine", "dif.py"), path.join(path.dirname(extensionPath), "dif-engine", "dif.py")];
+  return candidates.find((file) => file && fs.existsSync(file)) || null;
+}
+
+function childEnv() {
+  const env = { ...process.env, DIF_HOME: home() };
+  const bin = carried("runtime", "bin");
+  if (bin) env.PATH = [bin, process.env.PATH].filter(Boolean).join(path.delimiter);
+  const engine = carried("engine", "dif.py");
+  if (engine) env.DIF_ENGINE = engine;
+  return env;
 }
 
 function runScript(script, args) {
   return new Promise((resolve, reject) => {
-    childProcess.execFile(python(), [script, ...args], { cwd: path.dirname(script), env: { ...process.env, DIF_HOME: home() }, maxBuffer: 1 << 24 }, (error, stdout, stderr) => {
+    childProcess.execFile(python(), [script, ...args], { cwd: path.dirname(script), env: childEnv(), maxBuffer: 1 << 24 }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr || error.message).trim().split("\n").slice(-3).join(" ")));
       else resolve(stdout);
     });
   });
 }
 
+// The same, passing each line on as it comes, so a long Update shows what it's doing.
+function streamScript(script, args, onLine) {
+  return new Promise((resolve, reject) => {
+    const child = childProcess.spawn(python(), [script, ...args], { cwd: path.dirname(script), env: childEnv() });
+    let tail = [];
+    let partial = "";
+    const take = (chunk) => {
+      const lines = (partial + chunk.toString()).split("\n");
+      partial = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        tail = tail.concat(line).slice(-3);
+        onLine(line.trim());
+      }
+    };
+    child.stdout.on("data", take);
+    child.stderr.on("data", take);
+    child.on("error", reject);
+    child.on("close", (code) => (code ? reject(new Error(tail.join(" ") || `exit ${code}`)) : resolve()));
+  });
+}
+
+function runEngine(args) {
+  const script = engineScript();
+  if (!script) return Promise.reject(new Error("DIF couldn't find dif-engine. Reinstall DIF DevTools, which carries it."));
+  return runScript(script, args);
+}
+
 function run(args) {
   return runScript(devtools(), args);
 }
 
-// Report Builder's report.py: the setting, then a copy carried in the extension, then the repo beside the engine named in config.json.
+// Report Builder's report.py: the setting, then the copy the extension carries, then the repo beside the engine or this one.
 function reportBuilder() {
   const candidates = [settings().get("reportBuilder"), path.join(extensionPath, "report-builder", "report.py")];
   const engine = (readHome("config.json") || {}).engine;
   if (engine) candidates.push(path.join(path.dirname(path.dirname(engine)), "dif-report-builder", "report.py"));
+  candidates.push(path.join(path.dirname(extensionPath), "dif-report-builder", "report.py"));
   return candidates.find((file) => file && fs.existsSync(file)) || null;
 }
 
+function connected() {
+  const cfg = readHome("config.json") || {};
+  return { bills: (cfg.bills || []).length, stacks: (cfg.stacks || []).length };
+}
+
 function costReady() {
-  return Boolean(reportBuilder()) && fs.existsSync(path.join(home(), "report", "config.json"));
+  return Boolean(reportBuilder()) && connected().bills > 0;
+}
+
+// Bills that have arrived, from the last pull's status. A bill set up today may not have its first delivery yet.
+function billsHeld() {
+  return ((readHome("pulls.json") || {}).bills || []).filter((b) => b.has_files);
 }
 
 function runBuilder(args) {
@@ -506,6 +571,8 @@ async function typed(text) {
   if (slash === "cost") return openCostReport();
   if (slash === "decisions") return openReport();
   if (slash === "update") return vscode.commands.executeCommand("dif.update");
+  if (slash === "connect") return openConnect();
+  if (slash === "check") return openConnect("check");
   const talk = shown ? talks.get(shown) : reportTalk();
   shown = talk.key;
   if (!talk.review && !record.wantsRecord(text)) return send(talk, text);
@@ -592,14 +659,16 @@ async function act(message) {
 let reveal = null;
 
 // Opens the report, at a row when one is named: the editor's Report link lands on that block's decision.
-function openReport(row) {
+// Beside the code by default. After Connect both reports open as tabs where Connect was, so each gets the full width.
+function openReport(row, column) {
+  column = typeof column === "number" ? column : vscode.ViewColumn.Beside;
   reveal = typeof row === "string" ? row : null;
   if (panel) {
     panel.reveal();
     if (reveal) panel.webview.postMessage({ type: "reveal", id: reveal });
     return panel;
   }
-  panel = vscode.window.createWebviewPanel(PANEL, "DIF report", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  panel = vscode.window.createWebviewPanel(PANEL, "DIF report", { viewColumn: column, preserveFocus: column !== vscode.ViewColumn.Beside }, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
   panel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
   panel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"));
   panel.webview.onDidReceiveMessage((message) => {
@@ -619,18 +688,23 @@ function openReport(row) {
 function costHtml() {
   const file = path.join(home(), "report", "report.html");
   if (fs.existsSync(file)) return fs.readFileSync(file, "utf8");
-  const why = !reportBuilder() ? "DIF couldn't find Report Builder. Set <code>dif.reportBuilder</code> to its <code>report.py</code>."
-    : !costReady() ? "Report Builder isn't set up on this machine yet: it has no <code>report/config.json</code> in the DIF folder."
+  const pulls = ((readHome("pulls.json") || {}).bills || []);
+  const waiting = pulls.filter((b) => !b.has_files).map((b) => `<li><b>${escapeHtml(b.name)}</b>: ${escapeHtml(b.error || b.note || "no files yet")}</li>`).join("");
+  const why = !reportBuilder() ? "DIF couldn't find Report Builder. Reinstall DIF DevTools, which carries it."
+    : !costReady() ? "No bills connected yet. Run <b>DIF: Connect Your Clouds</b> from the Command Palette, or type <code>/connect</code> in the DIF panel."
+    : pulls.length && !pulls.some((b) => b.has_files) ? `No bill has arrived yet.<ul>${waiting}</ul>The next Update reads each one once its cloud delivers it.`
     : "No cost report yet. Press Update in the DIF panel.";
-  return `<!doctype html><body style='font-family:sans-serif;padding:24px;color:#1f2430'>${why}</body>`;
+  return `<!doctype html><body style='font-family:sans-serif;padding:24px;color:#1f2430;line-height:1.5'>${why}</body>`;
 }
 
-function openCostReport() {
+function openCostReport(column) {
+  // A menu can pass its own argument (the active file); only a column number counts.
+  column = typeof column === "number" ? column : vscode.ViewColumn.Beside;
   if (costPanel) {
     costPanel.reveal();
     return costPanel;
   }
-  costPanel = vscode.window.createWebviewPanel(COST_PANEL, "DIF cost report", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  costPanel = vscode.window.createWebviewPanel(COST_PANEL, "DIF cost report", column, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
   costPanel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
   costPanel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"), { title: "Cost report" });
   costPanel.webview.onDidReceiveMessage(async (message) => {
@@ -674,6 +748,114 @@ function watch(context) {
   context.subscriptions.push({ dispose: () => costWatcher.close() });
 }
 
+// One Update: dif-engine pulls each bill once (inside DevTools' update), then DevTools rebuilds the facts and blocks, then
+// Report Builder builds the cost report from the same bills. Returns whether any bill has arrived.
+async function updateAll(onLine) {
+  await streamScript(devtools(), ["update"], onLine);
+  const held = billsHeld().length > 0;
+  if (held && reportBuilder()) await streamScript(reportBuilder(), ["update", "--bills-pulled"], onLine);
+  return held;
+}
+
+function postConnect(message) {
+  if (connectPanel) connectPanel.webview.postMessage(message);
+}
+
+async function find() {
+  const folders = (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath);
+  postConnect({ type: "finding", folders: folders.map((f) => path.basename(f)) });
+  const failed = (cloud) => (error) => ({ bills: [], notes: [{ cloud, text: error.message }], stacks: [] });
+  const [bills, stacksFound] = await Promise.all([
+    runEngine(["discover"]).then(JSON.parse).catch(failed("DIF")),
+    folders.length ? run(["find-stacks", ...folders]).then(JSON.parse).catch(failed("Terraform")) : Promise.resolve({ stacks: [], notes: [] }),
+  ]);
+  const have = new Set(((readHome("config.json") || {}).bills || []).map(sourceKey));
+  for (const bill of bills.bills) bill.known = have.has(sourceKey(bill));
+  found = { bills: bills.bills, notes: bills.notes || [], stacks: stacksFound.stacks || [], stackNotes: stacksFound.notes || [] };
+  postConnect({ type: "found", ...found });
+}
+
+// The extension's own rows, then devtools.py doctor's: what runs DIF, the clouds, each bill's last pull, each stack.
+async function checkRows() {
+  const pkg = JSON.parse(fs.readFileSync(path.join(extensionPath, "package.json"), "utf8"));
+  const runtime = carried("runtime", "python", "bin", "python3") ? "carried in the extension" : "from this machine";
+  const rows = [{ area: "Runs on", name: "DIF DevTools", ok: true, text: `${pkg.version}, Python and DuckDB ${runtime}` }];
+  const agent = findAgent();
+  rows.push({ area: "Runs on", name: "Coding agent for chat", ok: Boolean(agent), text: agent || "missing",
+    fix: agent ? "" : "Install Claude Code from the Extensions view. Everything except chat works without it." });
+  try {
+    return rows.concat(JSON.parse(await run(["doctor", "--json"])));
+  } catch (error) {
+    return rows.concat([{ area: "Runs on", name: "devtools.py", ok: false, text: error.message, fix: "Reinstall DIF DevTools." }]);
+  }
+}
+
+async function connect(message) {
+  if (!found) return;
+  const pick = (list, picked) => (picked || []).map((i) => list[i]).filter(Boolean);
+  const bills = pick(found.bills, message.bills);
+  const stacksChosen = pick(found.stacks, message.stacks);
+  const say = (text) => postConnect({ type: "progress", text });
+  try {
+    fs.mkdirSync(home(), { recursive: true });
+    await run(["init"]);
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dif-connect-"));
+    try {
+      if (bills.length) {
+        fs.writeFileSync(path.join(tmp, "bills.json"), JSON.stringify(bills));
+        const done = JSON.parse(await runEngine(["connect", "--config", path.join(home(), "config.json"), "--bills", path.join(tmp, "bills.json")]));
+        say(`bills: ${done.added.length} added${done.kept.length ? `, ${done.kept.length} already connected` : ""}`);
+      }
+      if (stacksChosen.length) {
+        fs.writeFileSync(path.join(tmp, "stacks.json"), JSON.stringify(stacksChosen));
+        const done = JSON.parse(await run(["connect-stacks", path.join(tmp, "stacks.json")]));
+        say(`stacks: ${done.added.length} added${done.kept.length ? `, ${done.kept.length} already connected` : ""}`);
+      }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    loadBlocks();
+    say("updating from the bills");
+    const held = await updateAll(say);
+    loadBlocks();
+    if (held) {
+      const here = connectPanel && connectPanel.viewColumn ? connectPanel.viewColumn : vscode.ViewColumn.Active;
+      openReport(null, here);
+      openCostReport(here);
+    }
+    const rows = await checkRows();
+    seen.connected = { held, rows };
+    postConnect({ type: "checks", rows, title: held ? "Connected. Both reports are open" : "Connected. Waiting for the first bill" });
+  } catch (error) {
+    seen.connected = { error: error.message };
+    postConnect({ type: "failed", text: error.message });
+  }
+}
+
+function openConnect(mode = "connect") {
+  if (connectPanel) {
+    connectPanel.reveal();
+    if (mode === "check") checkRows().then((rows) => postConnect({ type: "checks", rows }));
+    else find();
+    return connectPanel;
+  }
+  connectPanel = vscode.window.createWebviewPanel(CONNECT_PANEL, "DIF: Connect", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  connectPanel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
+  connectPanel.webview.html = connectPage(crypto.randomBytes(16).toString("hex"));
+  connectPanel.webview.onDidReceiveMessage((message) => {
+    if (message.type === "ready") {
+      if (mode === "check") checkRows().then((rows) => postConnect({ type: "checks", rows }));
+      else find();
+    }
+    if (message.type === "find") find();
+    if (message.type === "check") checkRows().then((rows) => postConnect({ type: "checks", rows }));
+    if (message.type === "connect") connect(message);
+    if (message.type === "link" && /^https:\/\/[^\s]+$/.test(String(message.url))) vscode.env.openExternal(vscode.Uri.parse(message.url));
+  });
+  connectPanel.onDidDispose(() => { connectPanel = null; found = null; });
+  return connectPanel;
+}
+
 function withProgress(message, work) {
   return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: message }, work);
 }
@@ -705,7 +887,16 @@ function activate(context) {
   });
   billedMark = vscode.window.createTextEditorDecorationType(mark(CORAL, "rgba(224,122,95,0.09)"));
   newMark = vscode.window.createTextEditorDecorationType(mark(GREY, "rgba(140,142,151,0.07)"));
-  run(["init"]).then(() => run(["check"])).then(() => run(["report", "--stale"])).catch(() => {}).finally(() => { loadBlocks(); watch(context); });
+  run(["init"]).then(() => run(["check"])).then(() => run(["report", "--stale"])).catch(() => {}).finally(() => {
+    loadBlocks();
+    watch(context);
+    // The first time DIF starts with nothing connected, Connect opens by itself: the one click from install to both reports.
+    const now = connected();
+    if (!now.bills && !now.stacks && !context.globalState.get("dif.connectOpened")) {
+      context.globalState.update("dif.connectOpened", true);
+      openConnect();
+    }
+  });
   const tf = { pattern: "**/*.tf" };
   const register = (name, fn) => vscode.commands.registerCommand(name, fn);
   let typing = null;
@@ -726,17 +917,24 @@ function activate(context) {
     // One Update: the decisions side first, then the cost report when Report Builder is set up here. Each reads the bills it pulls.
     register("dif.update", () => withProgress("DIF: pulling the bills and rebuilding", async (progress) => {
       try {
-        progress.report({ message: "decisions" });
-        await run(["update"]);
-        if (costReady()) {
-          progress.report({ message: "cost report" });
-          await runBuilder(["update"]);
+        if (!connected().bills) {
+          const choice = await vscode.window.showInformationMessage("DIF has no bills connected yet.", "Connect");
+          if (choice) openConnect();
+          return;
         }
-        vscode.window.showInformationMessage("DIF is up to date.");
+        const held = await updateAll((line) => progress.report({ message: line.slice(0, 80) }));
+        if (held) vscode.window.showInformationMessage("DIF is up to date.");
+        else {
+          const choice = await vscode.window.showInformationMessage("DIF: no bill has arrived yet.", "Check setup");
+          if (choice) openConnect("check");
+        }
       } catch (error) {
-        vscode.window.showErrorMessage(`DIF update failed: ${error.message}`);
+        const choice = await vscode.window.showErrorMessage(`DIF update failed: ${error.message}`, "Check setup");
+        if (choice) openConnect("check");
       }
     })),
+    register("dif.connect", () => openConnect()),
+    register("dif.checkSetup", () => openConnect("check")),
     register("dif.openCostReport", openCostReport),
     register("dif.exportCostPdf", () => withProgress("DIF: writing the cost report's PDF", async () => {
       try {
@@ -779,6 +977,8 @@ function activate(context) {
     toSide: (message) => side && side.webview.postMessage({ type: "test", ...message }),
     press: (which) => panel && panel.webview.postMessage({ type: "press", act: which }),
     statusText: () => statusItem && statusItem.text,
+    // For the first-run editor test: whether Connect is open, what it found, and pressing Connect with chosen rows.
+    connect: { open: () => Boolean(connectPanel), found: () => found, press: (message) => connect(message) },
   };
 }
 

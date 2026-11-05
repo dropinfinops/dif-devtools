@@ -35,6 +35,8 @@ test("slash words in the chat box are handled by code", () => {
   assert.strictEqual(lens.slashCommand("  /Report "), "cost");
   assert.strictEqual(lens.slashCommand("/decisions"), "decisions");
   assert.strictEqual(lens.slashCommand("/update"), "update");
+  assert.strictEqual(lens.slashCommand("/connect"), "connect");
+  assert.strictEqual(lens.slashCommand("/check"), "check");
   assert.strictEqual(lens.slashCommand("/report on GCP please"), null);
   assert.strictEqual(lens.slashCommand("why did NAT go up?"), null);
 });
