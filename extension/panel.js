@@ -29,7 +29,7 @@ frame.addEventListener('load', () => {
   // prompt otherwise. The question goes to the DIF panel only right after a person's own click on an Ask button with that same
   // question, so a script in the page can't start a chat by itself. The page's own prompt is never used: the editor writes its
   // own. The figures (the numbers that part of the page shows, as [label, value] pairs) pass as short one-line text only.
-  // Its Print or PDF button calls window.difHost.pdf(): an editor panel can't open a print dialog, so the editor makes the PDF.
+  // Its PDF button calls window.difHost.pdf(): an editor panel can't open a print dialog, so the editor makes the PDF.
   let pressed = null;
   let printed = 0;
   d.addEventListener('click', (e) => {
