@@ -2,7 +2,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { runTests } = require("@vscode/test-electron");
+const { downloadAndUnzipVSCode, runTests } = require("@vscode/test-electron");
 
 async function main() {
   const root = process.env.DIF_TEST_EXTENSION || path.resolve(__dirname, "..", "..");
@@ -23,11 +23,17 @@ async function main() {
       env.DIF_AGENT = path.join(__dirname, "fake-agent.js");
     }
   }
-  // The installed VS Code on a Mac; anywhere else (CI), the test downloads the stable release.
+  // The installed VS Code on a Mac; anywhere else (CI), the test downloads the stable release. On a Mac, VS Code 1.14x names
+  // its binary Code where test-electron 2.5.2 still expects Electron (found by CI on macOS, 11-06), so whichever is there is used.
   const mac = "/Applications/Visual Studio Code.app/Contents/MacOS/Code";
-  const installed = process.env.DIF_VSCODE || (fs.existsSync(mac) ? mac : undefined);
+  let executable = process.env.DIF_VSCODE || (fs.existsSync(mac) ? mac : undefined);
+  if (!executable) {
+    executable = await downloadAndUnzipVSCode({ version: process.env.DIF_VSCODE_VERSION || "stable" });
+    const code = path.join(path.dirname(executable), "Code");
+    if (!fs.existsSync(executable) && fs.existsSync(code)) executable = code;
+  }
   await runTests({
-    ...(installed ? { vscodeExecutablePath: installed } : { version: process.env.DIF_VSCODE_VERSION || "stable" }),
+    vscodeExecutablePath: executable,
     extensionDevelopmentPath: root,
     extensionTestsPath: path.join(__dirname, process.env.DIF_TEST_SUITE || "suite.js"),
     extensionTestsEnv: env,

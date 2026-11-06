@@ -32,9 +32,9 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      # The test code comes from this workflow's own commit (the release's for a release, main's when run by hand), so a
+      # release can be tested again after the tests improve. The packages always come from the release.
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
