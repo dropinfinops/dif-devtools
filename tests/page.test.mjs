@@ -62,9 +62,12 @@ const chrome = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-ru
   '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let target;
-for (let i = 0; i < 50 && !target; i++) {
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === 'page'); } catch { await sleep(100); }
+// Chrome can answer before its page exists, so every attempt that finds none waits before the next.
+for (let i = 0; i < 100 && !target; i++) {
+  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === 'page'); } catch { /* not listening yet */ }
+  if (!target) await sleep(100);
 }
+if (!target) throw new Error('Chrome never opened a page');
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r));
 let seq = 0;

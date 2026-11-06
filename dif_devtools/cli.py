@@ -9,9 +9,10 @@ Each tool is started by its full path, found the way a shell would find it. On W
 A .cmd launcher hands its arguments to cmd.exe, which reads & | < > ^ as commands of its own (an Azure URL's `&` would end
 the command there). So for a launcher every argument is put in double quotes, where cmd.exe leaves those alone. Two things
 quotes don't protect, a double quote inside an argument and %NAME%, which cmd.exe always expands, are refused before
-anything runs. DIF's own arguments never carry them.
+anything runs, and so is a line break, which ends a command. DIF's own arguments never carry them.
 """
 import os
+import re
 import shutil
 from typing import Callable, List, Optional, Sequence, Union
 
@@ -26,14 +27,17 @@ def resolve(name: str, which: Callable[[str], Optional[str]] = shutil.which) -> 
     """A tool's full path, or the name as given when it isn't found (the caller then says it isn't installed)."""
     if os.path.dirname(name):
         return name
+    # Windows would otherwise look in the current folder first, where a repo could hold its own aws.cmd.
+    if os.name == "nt":
+        os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
     return which(name) or name
 
 
 def _quoted(arg: str) -> str:
-    if '"' in arg or "%" in arg:
-        raise UnsafeArgument(f"{arg[:80]!r} can't be passed to a Windows .cmd launcher safely (it holds a double quote or %).")
-    # A backslash just before the closing quote would escape it, so it's doubled.
-    return '"' + (arg + "\\" if arg.endswith("\\") else arg) + '"'
+    if '"' in arg or "%" in arg or "\r" in arg or "\n" in arg:
+        raise UnsafeArgument(f"{arg[:80]!r} can't be passed to a Windows .cmd launcher safely (it holds a double quote, % or a line break).")
+    # Backslashes just before the closing quote would escape it, so the whole run of them is doubled.
+    return '"' + re.sub(r"(\\+)$", r"\1\1", arg) + '"'
 
 
 def command(cmd: Sequence[str], windows: Optional[bool] = None,
