@@ -108,7 +108,7 @@ def migrate() -> Optional[str]:
     # folder's bills/<name>, which stays its folder.
     have = {bill_folder(b) for b in bills} | {source_of(b) for b in bills if source_of(b)}
     for export in cfg.get("exports", []):
-        bill = {"name": f"AWS {export['name']}", "folder": export.get("folder") or os.path.join("bills", export["name"])}
+        bill = {"name": f"AWS {export['name']}", "folder": export.get("folder") or "bills/" + export["name"]}
         if export.get("s3"):
             bill.update(aws_s3=export["s3"], profile=export.get("profile", ""))
         if bill_folder(bill) in have or source_of(bill) in have:

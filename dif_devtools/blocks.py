@@ -209,7 +209,7 @@ class Index:
             key = f"{file}::{resource_type}::{name}" if file else f"{stack.get('name')}::{module}::{resource_type}::{name}"
             team, source = None, None
             if file:
-                team = owner_from_codeowners(rules, os.path.relpath(sources.caller(module, file), top))
+                team = owner_from_codeowners(rules, os.path.relpath(sources.caller(module, file), top).replace(os.sep, "/"))  # CODEOWNERS uses /
                 source = "CODEOWNERS" if team else None
             if not team and stack.get("team"):
                 team, source = stack["team"], "stack"

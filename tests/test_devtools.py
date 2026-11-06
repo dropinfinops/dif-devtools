@@ -388,7 +388,7 @@ class Stack(unittest.TestCase):
 
     def test_a_block_is_found_in_its_module_with_its_line(self):
         found = blocks.Sources(self.root).locate("module.db", "aws_db_instance", "db")
-        self.assertEqual(found, (os.path.join(self.root, "modules/db/main.tf"), 2))
+        self.assertEqual(found, (os.path.join(self.root, "modules", "db", "main.tf"), 2))
 
     def test_cost_lands_on_the_owner_not_a_block_that_references_it(self):
         index = self.index(resource("aws_s3_object", "file", bucket="my-log-bucket", id="my-log-bucket/k"),

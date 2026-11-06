@@ -31,7 +31,8 @@ the history, so the diff between commits shows what changed. A daily check compa
   counting at its review date unless someone reconfirms it.
 - **Accepted:** this costs more, on purpose, and here's why.
 
-**A report of decisions,** not of the bill (spend by service and month is [Report Builder](../dif-report-builder)'s job).
+**Decision Tracking,** a report of decisions, not of the bill (spend by service and month is Your Cloud Cost Report, from
+[Report Builder](../dif-report-builder)).
 Saved, Avoided and On purpose, each its own figure and never added up; then what moved with no decision; then each
 decision as a fork, what could have been against what is. Each row opens to its record, and in the editor its buttons
 work: **Decide**, **Change**, **Reconfirm**, **Why?** and **Open** the block. It's current whenever you look, because
@@ -42,45 +43,110 @@ anywhere.
 Sonnet 4.5"), and above a block that moved with nothing on record, by how much. The status bar says plain **DIF** until
 something moved with no decision.
 
-## Set it up
+## Install
 
-You need VS Code 1.106 or later for the panel, Python 3.9 or later, the DuckDB CLI and [dif-engine](../dif-engine).
+DIF runs inside VS Code on your own machine. There's no account, no service and nothing to deploy, and it reads your bills
+with the cloud sign-ins you already have.
 
-```bash
-python3 devtools.py init        # creates ~/.dif
-```
+### What you need
 
-Then fill in `~/.dif/config.json`:
+- **VS Code 1.106 or later** on macOS, Windows or Linux, on Intel/AMD or ARM. On Linux, VS Code itself needs glibc 2.28 or
+  later (Ubuntu 20.04, Debian 10, RHEL 8 or newer).
+- **The CLI for each cloud you read, signed in.** AWS: the [AWS CLI v2](https://aws.amazon.com/cli/), signed in with
+  `aws configure sso` or keys. Azure: the [Azure CLI](https://aka.ms/installazurecli), signed in with `az login`. GCP: the
+  [Google Cloud CLI](https://cloud.google.com/sdk), signed in with `gcloud auth login` (it includes `bq`).
+- **Read access to a billing export** for each cloud. See [the billing exports DIF reads](#the-billing-exports-dif-reads).
+- **For chat, optional:** [Claude Code](https://code.claude.com/docs/en/setup), signed in. The Claude Code extension for VS
+  Code is enough; DIF uses the agent it carries. Everything except chat works without it.
+- **For PDFs, optional:** Chrome or Edge. Edge comes with Windows.
 
-```json
-{
-  "title": "Cloud spend",
-  "engine": "/path/to/dif-engine/dif.py",
-  "exports": [{"name": "prod", "profile": "my-aws-profile", "s3": "s3://my-bucket/my-prefix/data/"}],
-  "stacks": [{"name": "Platform", "root": "/path/to/terraform", "state": "terraform.tfstate", "team": "platform"}],
-  "accounts": {"production": "platform"}
-}
-```
+That's all. Python and DuckDB come inside the extension, so there's nothing else to install.
 
-A stack can read remote state instead: use `"s3_state": "s3://bucket/key"` with `"profile"`. State is read in memory
-for ids and types only, and is never written to disk.
+### Download the package for your system
 
-```bash
-python3 devtools.py update      # pull the bills and rebuild everything
-```
+| Your system | Package |
+|---|---|
+| Windows, Intel or AMD | `dif-devtools-<version>-win32-x64.vsix` |
+| Windows on ARM (Snapdragon, Surface Pro X) | `dif-devtools-<version>-win32-arm64.vsix` |
+| Linux, Intel or AMD | `dif-devtools-<version>-linux-x64.vsix` |
+| Linux on ARM | `dif-devtools-<version>-linux-arm64.vsix` |
+| Mac with Apple silicon (M1 or later) | `dif-devtools-<version>-darwin-arm64.vsix` |
+| Mac with Intel | `dif-devtools-<version>-darwin-x64.vsix` |
 
-Install the editor extension from the `.vsix`. The DIF panel on the right has three buttons in its title bar: **Your Cloud Cost Report**
-(DIF Report Builder's report of your bills), **Decision Tracking** (this one), and **Update**, which pulls the bills
-and rebuilds both. Typing `/report`, `/decisions` or `/update` in the panel's chat box does the same. Your Cloud Cost Report needs
-Report Builder set up on the machine; DIF finds it beside the engine, or set `dif.reportBuilder` to its `report.py`.
+They're on this repository's **Releases** page. Not sure which? Windows: Settings > System > About > System type. Linux:
+`uname -m` says `x86_64` or `aarch64`. Mac: Apple menu > About This Mac.
 
-`update` reads list prices for each block's other option from the AWS Price List, with the first export's profile, which
-needs `pricing:GetProducts`. If it can't, the option not taken stays unpriced and nothing else changes.
+### Install it and connect
 
-## Every day
+1. In VS Code, open the Extensions view, click **…** at its top right, choose **Install from VSIX…** and pick the file.
+   From a terminal instead: `code --install-extension dif-devtools-<version>-<system>.vsix`.
+2. Open the folder that holds your Terraform. **Connect** opens by itself the first time. It lists the bills your sign-ins
+   can read and the Terraform stacks in your open folders, and ticks everything worth reading.
+3. Press **Connect**. DIF copies each bill to your machine, builds both reports and opens them: **Decision Tracking** and
+   **Your Cloud Cost Report**. The first time takes about a minute; a large bill takes longer.
+4. Anything missing shows in **DIF: Check Setup** (or type `/check` in the DIF panel), each row with the one thing that
+   fixes it: a CLI to install, a sign-in that expired, a bill not delivered yet.
 
-**DIF: Update From the Bill** in the editor, or `python3 devtools.py update`. Anything can trigger it: a schedule, CI
-or you. Bills refresh about daily.
+From then on, **Update** in the DIF panel pulls the bills again and rebuilds both reports. Bills refresh about daily.
+
+## The billing exports DIF reads
+
+DIF reads one export per cloud and never creates or changes one. With no export, Connect says so and links to where you'd
+make it. Read access is all it needs. The roles below are the usual ones, from each cloud's documentation (read 11-06);
+your organisation may grant the same reads another way.
+
+| Cloud | The export | Read access DIF needs |
+|---|---|---|
+| AWS | A FOCUS 1.0 export: Billing and Cost Management > Data Exports > Create, "FOCUS 1.0 with AWS columns", Parquet, overwrite. It usually lives in the management (payer) account. CUR 2.0 and FOCUS 1.2 can't be read yet. | `bcm-data-exports:ListExports` and `GetExport` to find it, and `s3:ListBucket` and `s3:GetObject` on its bucket and prefix. `pricing:GetProducts` is optional: it prices the option not taken. |
+| Azure | A FOCUS cost export: Cost Management > Exports > Add > "Cost and usage (FOCUS)", Parquet, daily. It can sit on a subscription, a billing account or a billing profile. | A Cost Management read role at the export's scope (for example Cost Management Reader) to find it, and **Storage Blob Data Reader** on its storage account to read the files. If that storage account has a firewall, your network's public IP must be allowed. |
+| GCP | The BigQuery billing export: Billing > Billing export > BigQuery export. Standard works; detailed usage cost adds resource ids, so costs can reach your Terraform blocks. | **BigQuery Data Viewer** on the export's dataset, and **BigQuery Job User** on a project to run the queries. |
+
+Bills in another currency are converted to US dollars with the bill's own figures (Azure's USD columns, GCP's rate on each
+row), never an outside rate. Anything the bill gives no rate for is left out and listed.
+
+### Setting up an Azure FOCUS export
+
+1. Make sure the subscription has the `Microsoft.CostManagementExports` resource provider registered (Subscriptions >
+   your subscription > Resource providers). Without it, Azure accepts an export and delivers nothing.
+2. Cost Management > Exports > **Add**. Pick **Cost and usage details (FOCUS)**, daily, month to date.
+3. Choose a storage account, a container and a folder, **Parquet**, and turn **overwrite** on, so each month is one copy.
+4. Give yourself **Storage Blob Data Reader** on that storage account.
+5. The first run arrives within a day. Then press **Update** in the DIF panel, or **Connect** if it wasn't listed before.
+
+## What DIF reads, and what it never does
+
+- It reads with your own sign-ins, read-only. It never creates or changes an export, a resource or a setting in any cloud.
+- Bills are copied to `~/.dif` on your machine (on Windows, `C:\Users\<you>\.dif`) and stay there.
+- Terraform state is read in memory for resource ids and types only, and never written anywhere.
+- DIF itself sends nothing anywhere: no account, no telemetry. Chat runs through your own coding agent, which sends your
+  question and the files it reads (the bill facts, the report) to its model provider under your account, as it does for
+  anything else you ask it.
+
+## When something's wrong
+
+| You see | What to do |
+|---|---|
+| Check setup: a sign-in "not signed in" | Run the command on that row: `aws sso login --profile <name>`, `az login` or `gcloud auth login`. Then press Update. |
+| "The storage account's firewall doesn't let this machine in" | Your IP changed, or isn't on the storage account's list. Its owner adds it under the storage account's Networking, or runs the command shown. |
+| Connect finds no bills for a cloud | No export, or your sign-in can't read it. The note on that cloud says which, with the link. |
+| "No coding agent found" | Install Claude Code and sign in, or set `dif.agentPath` to the agent. |
+| A cloud's CLI is missing, though you installed it | Restart VS Code, so it picks up the new PATH. |
+| No PDF | Install Chrome, or on Linux Chromium. Everything else works without one. |
+
+## Known issues
+
+These are open, and being fixed:
+
+- In VS Code, Your Cloud Cost Report shows no Ask buttons. They work in a browser: **DIF: Open Your Cloud Cost Report in
+  Browser**.
+- In the PDF, the By cloud and product chart can draw across its neighbour.
+- The full-size view still offers "Add this view to the report", which is going away.
+
+## Running it from a terminal
+
+`python3 devtools.py update` does what the Update button does, with the same `~/.dif/config.json` that Connect writes.
+`python3 devtools.py doctor` prints Check setup. The extension carries the Python and DuckDB it uses; a terminal needs
+Python 3.9 or later, the DuckDB CLI and [dif-engine](../dif-engine) beside this folder.
 
 Chat needs Claude Code, which DIF finds on its own. Set `dif.agentPath` to use another install, and `dif.chatModel` to
 change the model. A smaller model answers faster.
@@ -113,7 +179,8 @@ bill alone.
   enforced: code drops any number the person didn't say.
 - Edits to a setting held in a variable, a `.tfvars` file, `locals` or a module input aren't noticed. See
   [cost settings](docs/cost-settings.md).
-- Tested on two small AWS accounts. Azure and GCP id forms are tested, not proven on a real join.
+- Proven on two small AWS accounts, a real Azure FOCUS export and a real GCP billing export. Azure and GCP costs reach
+  Terraform blocks in tests, and aren't proven on a real join yet.
 
 ## Tests
 
@@ -121,7 +188,12 @@ bill alone.
 python3 -m unittest discover -s tests   # the numbers
 npm test                                # what a block says
 npm run test:editor                     # inside real VS Code, with DIF_TEST_STACK set to a Terraform folder
+npm run package:all                     # the six packages, one per system
 ```
+
+CI (`.github/workflows`) runs the tests on Linux and Windows, Intel/AMD and ARM, on every push. On each release it installs
+every package on its own system and runs it inside VS Code from made-up sample bills (`extension/test/fixture-home.py`,
+`extension/test/ci.js`). No cloud keys are used or stored.
 
 ## License
 

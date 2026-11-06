@@ -63,9 +63,16 @@ def _where(file: str, line: Optional[int]) -> str:
 
 
 def _rel(block: Dict[str, Any], roots: Dict[str, str]) -> str:
+    """The block's file relative to its stack, with forward slashes on every system. On Windows a stack on another drive
+    has no relative path, so it's the file's name."""
     root = roots.get(block.get("stack") or "")
     file = block.get("file") or ""
-    return os.path.relpath(file, root) if file and root else os.path.basename(file)
+    if file and root:
+        try:
+            return os.path.relpath(file, root).replace(os.sep, "/")
+        except ValueError:
+            pass
+    return os.path.basename(file)
 
 
 # ---------- a decision ---------------------------------------------------------------------------------------------------

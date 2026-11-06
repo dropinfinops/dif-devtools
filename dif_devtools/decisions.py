@@ -180,8 +180,12 @@ def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "
     if kind == "avoided" and not (kept and old.get("rejected_monthly") is not None) and not fork["priced"]:
         raise SystemExit("DIF can't price another option for this block yet, so it can't be Avoided. Pick Saved or Accepted.")
     today = date.today()
-    # Relative, because this file goes in the repo and a local path means nothing to anyone else.
-    rel = os.path.relpath(file, os.path.dirname(os.path.abspath(folder))) if file else ""
+    # Relative, because this file goes in the repo and a local path means nothing to anyone else; with forward slashes,
+    # so a record made on Windows reads the same on a teammate's Mac or Linux.
+    try:
+        rel = os.path.relpath(file, os.path.dirname(os.path.abspath(folder))).replace(os.sep, "/") if file else ""
+    except ValueError:      # Windows: the file is on another drive than the records
+        rel = os.path.basename(file)
     fields = {"kind": kind, "what": what, "who": who or _git_user(folder), "team": team, "block": block, "file": rel, "service": service,
               "date": today.isoformat(), "review": review or old.get("review") or (today + timedelta(days=DEFAULT_REVIEW_DAYS)).isoformat(),
               "baseline_monthly": fork["baseline"], "expected_monthly": fork["expected"], "rejected_monthly": fork["rejected"],

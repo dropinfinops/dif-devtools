@@ -11,15 +11,20 @@ report. There's one button, Why?, and its target always says which button, which
 
 ## Install and setup
 
-- The Mac package carries everything DIF runs on: Python and DuckDB in `runtime/`, dif-engine in `engine/`, Report Builder in
-  `report-builder/`, built by `npm run package:mac` (`scripts/package-mac.mjs`, pinned and checked by SHA-256). Nothing is
-  downloaded when the extension runs. A person brings VS Code and the cloud sign-ins they already have.
+- Each system's package carries everything DIF runs on: Python and DuckDB in `runtime/`, dif-engine in `engine/`, Report
+  Builder in `report-builder/`. `npm run package:all` builds all six (Mac, Linux and Windows; x64 and arm64) on one machine
+  with `scripts/package.mjs`, pinned and checked by SHA-256. Nothing is downloaded when the extension runs. A person brings
+  VS Code and the cloud sign-ins they already have. The carried Python is `runtime/python/python.exe` on Windows and
+  `runtime/python/bin/python3` elsewhere (`CARRIED_PYTHON` in `extension/extension.js`).
+- Every external program is started by full path (`dif_devtools/cli.py`, a copy of the engine's): on Windows the cloud CLIs
+  are `.cmd` launchers. A person's words never go on a command line: chat sends the question on stdin and the rules in a file.
 - Setup is the Connect screen (`extension/connect.js`), which opens by itself the first time nothing is connected: dif-engine
   finds the bills, `dif_devtools/stacks.py` finds the Terraform stacks, everything worth reading is ticked, and one button
   connects, runs the first Update and opens both reports. Nothing is typed. `DIF: Check Setup` (or `/check`) shows each piece.
 - `~/.dif/config.json` is the one config. `config.migrate` folds an older machine's two configs into it, keeping both as backups.
 - `npm run test:connect` drives the Connect page in Chrome. `extension/test/first-run.js` runs the whole install in VS Code
-  from an empty DIF folder, against real clouds, by hand.
+  from an empty DIF folder, against real clouds, by hand. `extension/test/ci.js` runs a package from made-up sample bills
+  (`fixture-home.py`) on every system in CI (`.github/workflows/package.yml`), with no cloud keys.
 
 ## Changing the code
 
