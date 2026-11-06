@@ -17,7 +17,7 @@ import subprocess
 from datetime import date
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from . import config
+from . import cli, config
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES_FILE = os.path.join(HERE, "assets", "alternatives.json")
@@ -133,8 +133,12 @@ def fetch(need: Need, profile: str) -> Optional[float]:
     """One list price from the AWS Price List, in USD. None when the list has no such product, or more than one price for it."""
     code, filters = need
     query = json.dumps([{"Type": "TERM_MATCH", "Field": k, "Value": v} for k, v in filters])
-    out = subprocess.run(["aws", "pricing", "get-products", "--region", PRICE_REGION, "--service-code", code, "--filters", query,
-                          "--max-items", "10", "--output", "json"], env=config.aws_env(profile), capture_output=True, text=True, timeout=60)
+    try:
+        command = cli.command(["aws", "pricing", "get-products", "--region", PRICE_REGION, "--service-code", code, "--filters", query,
+                               "--max-items", "10", "--output", "json"])
+    except cli.UnsafeArgument as error:     # an AWS CLI v1 launcher on Windows; the filters hold double quotes
+        raise RuntimeError(str(error))
+    out = subprocess.run(command, env=config.aws_env(profile), capture_output=True, text=True, timeout=60)
     if out.returncode:
         raise RuntimeError((out.stderr or "the price list didn't answer").strip().splitlines()[-1])
     return read_price(out.stdout)

@@ -67,13 +67,28 @@ function devtools() {
 
 // What the Mac package carries, so nothing has to be installed first: Python and DuckDB in runtime/, and dif-engine and
 // Report Builder beside the extension's own code. A package without them (the universal one, or the repo) uses what's on PATH.
+// The carried Python: python-build-standalone lays it out as python/python.exe on Windows and python/bin/python3 elsewhere.
+const CARRIED_PYTHON = process.platform === "win32" ? ["runtime", "python", "python.exe"] : ["runtime", "python", "bin", "python3"];
+const CARRIED_DUCKDB = ["runtime", "bin", process.platform === "win32" ? "duckdb.exe" : "duckdb"];
+
+// A .vsix keeps a file's execute bit on a Mac (measured 11-05). If an unzip ever drops it, the carried programs get it back
+// rather than failing with "permission denied". Nothing to do on Windows.
+function keepExecutable() {
+  if (process.platform === "win32") return;
+  for (const parts of [CARRIED_PYTHON, CARRIED_DUCKDB]) {
+    const file = carried(...parts);
+    if (!file) continue;
+    try { fs.accessSync(file, fs.constants.X_OK); } catch { try { fs.chmodSync(file, 0o755); } catch { /* reported by Check setup */ } }
+  }
+}
+
 function carried(...parts) {
   const file = path.join(extensionPath, ...parts);
   return fs.existsSync(file) ? file : null;
 }
 
 function python() {
-  return settings().get("python") || carried("runtime", "python", "bin", "python3") || "python3";
+  return settings().get("python") || carried(...CARRIED_PYTHON) || (process.platform === "win32" ? "python" : "python3");
 }
 
 function engineScript() {
@@ -164,7 +179,7 @@ function runBuilder(args) {
 function findAgent() {
   if (agentPath) return agentPath;
   const claude = vscode.extensions.getExtension("anthropic.claude-code");
-  const bundled = claude && path.join(claude.extensionPath, "resources", "native-binary", "claude");
+  const bundled = claude && path.join(claude.extensionPath, "resources", "native-binary", process.platform === "win32" ? "claude.exe" : "claude");
   agentPath = settings().get("agentPath") || process.env.DIF_AGENT || (bundled && fs.existsSync(bundled) ? bundled : null) || chat.shellPath("claude");
   return agentPath;
 }
@@ -441,12 +456,21 @@ async function send(talk, question, prompt) {
   push();
   try {
     const opening = PAGE_TALKS.has(talk.key) ? question : lens.firstMessage(resolve(talk.key), home(), question, recordFor(talk.key));
-    const args = chat.agentArgs({ prompt: prompt || (talk.session ? question : opening), session: talk.session, model: settings().get("chatModel"), ...agentRequest(talk) });
-    const result = await chat.ask({
-      agent, args, cwd: home(),
-      onText: (text) => { reply.text = record.parseDraft(text).clean; pushSoon(); },
-      onStatus: (status) => { talk.status = status; pushSoon(); },
-    });
+    const request = agentRequest(talk);
+    // The rules go in a file only this person can read, removed once the reply is in.
+    const systemFile = path.join(os.tmpdir(), `dif-rules-${crypto.randomBytes(8).toString("hex")}.txt`);
+    fs.writeFileSync(systemFile, request.system, { encoding: "utf8", mode: 0o600 });
+    const args = chat.agentArgs({ session: talk.session, model: settings().get("chatModel"), ...request, systemFile });
+    let result;
+    try {
+      result = await chat.ask({
+        agent, args, cwd: home(), input: prompt || (talk.session ? question : opening),
+        onText: (text) => { reply.text = record.parseDraft(text).clean; pushSoon(); },
+        onStatus: (status) => { talk.status = status; pushSoon(); },
+      });
+    } finally {
+      fs.rmSync(systemFile, { force: true });
+    }
     talk.session = result.session || talk.session;
     const { clean, draft } = record.parseDraft(result.text);
     reply.text = clean || (draft ? "Here's a draft. Check it below." : result.text);
@@ -778,7 +802,7 @@ async function find() {
 // The extension's own rows, then devtools.py doctor's: what runs DIF, the clouds, each bill's last pull, each stack.
 async function checkRows() {
   const pkg = JSON.parse(fs.readFileSync(path.join(extensionPath, "package.json"), "utf8"));
-  const runtime = carried("runtime", "python", "bin", "python3") ? "carried in the extension" : "from this machine";
+  const runtime = carried(...CARRIED_PYTHON) ? "carried in the extension" : "from this machine";
   const rows = [{ area: "Runs on", name: "DIF DevTools", ok: true, text: `${pkg.version}, Python and DuckDB ${runtime}` }];
   const agent = findAgent();
   rows.push({ area: "Runs on", name: "Coding agent for chat", ok: Boolean(agent), text: agent || "missing",
@@ -876,6 +900,7 @@ function loadCostSettings() {
 
 function activate(context) {
   extensionPath = context.extensionPath;
+  keepExecutable();
   loadCostSettings();
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 80);
   statusItem.command = "dif.openReport";

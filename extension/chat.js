@@ -29,12 +29,15 @@ const REPORT_RULES = [
   "If the facts don't hold something, say so and stop. Never invent a number, a reason, a tag, a team or a cloud.",
 ].join(" ");
 
-function agentArgs({ prompt, session, model, tools, allowed, addDirs, system }) {
-  const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--setting-sources", "project",
+// The question goes to the agent on stdin and the rules in a file, never on the command line. So no one's words become part
+// of a command, and Windows' limits don't bite: a command line holds 32,767 characters, 8,191 through a .cmd launcher, and
+// cmd.exe reads & | % in one as its own.
+function agentArgs({ session, model, tools, allowed, addDirs, systemFile }) {
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--setting-sources", "project",
     "--max-turns", "12", "--tools", tools.join(",")];
   if (model) args.push("--model", model);
   if (allowed && allowed.length) args.push("--allowedTools", ...allowed);
-  if (system) args.push("--append-system-prompt", system);
+  if (systemFile) args.push("--append-system-prompt-file", systemFile);
   for (const dir of addDirs || []) args.push("--add-dir", dir);
   if (session) args.push("--resume", session);
   return args;
@@ -99,9 +102,32 @@ function collector() {
   };
 }
 
-function ask({ agent, args, cwd, onText, onStatus }) {
+// A Windows launcher (claude.cmd, from an npm install) runs through cmd.exe, which Node refuses to skip since April 2024.
+// Every part is quoted, and none is a person's words: the question went to stdin.
+function quoteForCmd(arg) {
+  const text = String(arg);
+  if (/["%\r\n]/.test(text)) throw new Error(`Can't pass ${JSON.stringify(text.slice(0, 60))} to a Windows launcher safely.`);
+  return `"${text.endsWith("\\") ? text + "\\" : text}"`;
+}
+
+function spawnAgent(agent, args, options, platform = process.platform) {
+  if (platform === "win32" && /\.(cmd|bat)$/i.test(agent)) {
+    return childProcess.spawn([agent, ...args].map(quoteForCmd).join(" "), [], { ...options, shell: true, windowsHide: true });
+  }
+  return childProcess.spawn(agent, args, { ...options, windowsHide: true });
+}
+
+function ask({ agent, args, input, cwd, onText, onStatus }) {
   return new Promise((resolve, reject) => {
-    const child = childProcess.spawn(agent, args, { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    let child;
+    try {
+      child = spawnAgent(agent, args, { cwd, env: process.env, stdio: ["pipe", "pipe", "pipe"] });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    child.stdin.on("error", () => {});   // an agent that exits before reading its question
+    child.stdin.end(input || "");
     const reply = collector();
     let buffer = "";
     let session = null;
@@ -129,7 +155,14 @@ function ask({ agent, args, cwd, onText, onStatus }) {
   });
 }
 
-function shellPath(name) {
+// Where a command lives, as the person's own terminal would find it. On Windows that's `where`, and an .exe beats a .cmd
+// launcher; elsewhere a login shell, so a PATH set in a profile (nvm, Homebrew) counts.
+function shellPath(name, platform = process.platform) {
+  if (platform === "win32") {
+    const out = childProcess.spawnSync("where.exe", [name], { encoding: "utf8", timeout: 5000, windowsHide: true });
+    const found = (out.stdout || "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line && fs.existsSync(line));
+    return found.find((file) => /\.exe$/i.test(file)) || found.find((file) => /\.(cmd|bat)$/i.test(file)) || null;
+  }
   const shell = process.env.SHELL || "/bin/sh";
   const out = childProcess.spawnSync(shell, ["-lc", `command -v ${name}`], { encoding: "utf8", timeout: 5000 });
   const found = (out.stdout || "").trim().split("\n").pop();
@@ -150,4 +183,4 @@ const COST_RULES = [
   "If the facts don't hold something, say so and stop. Never invent a number, a reason, a tag, a team or a cloud.",
 ].join(" ");
 
-module.exports = { BLOCK_RULES, COST_RULES, READ_ONLY, REPORT_RULES, agentArgs, ask, collector, parseLine, shellPath, statusFor };
+module.exports = { BLOCK_RULES, COST_RULES, READ_ONLY, REPORT_RULES, agentArgs, ask, collector, parseLine, quoteForCmd, shellPath, spawnAgent, statusFor };

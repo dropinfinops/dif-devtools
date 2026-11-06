@@ -2,7 +2,7 @@
   "name": "dif-devtools",
   "displayName": "DIF DevTools",
   "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -230,8 +230,11 @@
     "test:page": "node tests/page.test.mjs",
     "package": "npx --yes @vscode/vsce@3.6.0 package --allow-missing-repository --no-dependencies",
     "test:connect": "node tests/connect.test.mjs",
-    "package:mac": "node scripts/package-mac.mjs darwin-arm64",
-    "package:mac-intel": "node scripts/package-mac.mjs darwin-x64"
+    "package:all": "node scripts/package.mjs all",
+    "package:mac": "node scripts/package.mjs darwin-arm64",
+    "package:mac-intel": "node scripts/package.mjs darwin-x64",
+    "package:linux": "node scripts/package.mjs linux-x64",
+    "package:windows": "node scripts/package.mjs win32-x64"
   },
   "devDependencies": {
     "@vscode/test-electron": "2.5.2"

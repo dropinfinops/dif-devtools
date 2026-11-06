@@ -12,7 +12,7 @@ import subprocess
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config
+from . import cli, config
 
 # Blocks that hold another resource's id, or configure one, and never bill by themselves.
 NO_CHARGE_PREFIXES = (
@@ -49,7 +49,7 @@ def read_state(stack: Dict[str, Any]) -> Dict[str, Any]:
             env["AWS_PROFILE"] = stack["profile"]
             for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_DEFAULT_PROFILE"):
                 env.pop(name, None)
-        out = subprocess.run(["aws", "s3", "cp", stack["s3_state"], "-"], env=env, capture_output=True, text=True, check=True)
+        out = subprocess.run(cli.command(["aws", "s3", "cp", stack["s3_state"], "-"]), env=env, capture_output=True, text=True, check=True)
         return json.loads(out.stdout)
     with open(os.path.join(stack["root"], stack.get("state", "terraform.tfstate")), encoding="utf-8") as fh:
         return json.load(fh)

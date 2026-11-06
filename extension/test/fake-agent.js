@@ -3,9 +3,15 @@
 const fs = require("fs");
 const path = require("path");
 
+// The question arrives on stdin, as the real agent gets it. It's logged where the prompt used to sit in the arguments, right
+// after -p, so the suites read it the same way; the rules file it was pointed at is logged too.
 const args = process.argv.slice(2);
-const prompt = args[args.indexOf("-p") + 1] || "";
-fs.appendFileSync(process.env.DIF_FAKE_LOG, `${JSON.stringify(args)}\n`);
+const prompt = fs.readFileSync(0, "utf8");
+const rulesAt = args.indexOf("--append-system-prompt-file");
+const rules = rulesAt >= 0 && fs.existsSync(args[rulesAt + 1]) ? fs.readFileSync(args[rulesAt + 1], "utf8") : "";
+const logged = [...args];
+logged.splice(args.indexOf("-p") + 1, 0, prompt);
+fs.appendFileSync(process.env.DIF_FAKE_LOG, `${JSON.stringify(logged.concat(rules ? ["--rules-read", rules.slice(0, 60)] : []))}\n`);
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const say = (text) => emit({ type: "stream_event", session_id: "fake-session", event: { delta: { type: "text_delta", text } } });
 

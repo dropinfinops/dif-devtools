@@ -1,0 +1,78 @@
+# Installs each system's package on that system and runs it from sample bills inside VS Code: Update, both reports, a chat
+# question through a stand-in agent (on Windows through a .cmd launcher), and a row's Why?. The sample bills are made up
+# (extension/test/fixture-home.py) and sit in a folder whose path has a space. No cloud keys are used or stored.
+# Runs when a release is published, or by hand with a release tag.
+name: package
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose packages to test
+        required: true
+permissions:
+  contents: read
+jobs:
+  install:
+    name: install · ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: windows-latest, target: win32-x64 }
+          - { os: windows-11-arm, target: win32-arm64 }
+          - { os: macos-15-intel, target: darwin-x64 }
+          - { os: macos-latest, target: darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: What VS Code needs to open a window on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb unzip libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libxss1 libxkbfile1 libsecret-1-0
+      - name: This system's package from the release
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            gh release download "$TAG" --pattern "dif-devtools-*-${{ matrix.target }}.vsix" --dir "${{ runner.temp }}/pkg" --clobber && break
+            sleep 10
+          done
+          ls -la "${{ runner.temp }}/pkg"
+      - name: Unpack it, as VS Code does (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vsix = Get-ChildItem "${{ runner.temp }}/pkg/*.vsix" | Select-Object -First 1
+          Copy-Item $vsix.FullName "${{ runner.temp }}/pkg.zip"
+          Expand-Archive -Path "${{ runner.temp }}/pkg.zip" -DestinationPath "${{ runner.temp }}/x" -Force
+      - name: Unpack it, as VS Code does (Linux and Mac)
+        if: runner.os != 'Windows'
+        run: unzip -q "${{ runner.temp }}"/pkg/*.vsix -d "${{ runner.temp }}/x"
+      - name: Sample bills, with the package's own Python and DuckDB
+        shell: bash
+        run: |
+          X="${{ runner.temp }}/x/extension"
+          if [ "$RUNNER_OS" = "Windows" ]; then PY="$X/runtime/python/python.exe"; else PY="$X/runtime/python/bin/python3"; fi
+          "$PY" extension/test/fixture-home.py "$X/engine" "${{ runner.temp }}/dif ci"
+      - name: Install test inside VS Code
+        shell: bash
+        env:
+          DIF_TEST_SUITE: ci.js
+          DIF_TEST_EXTENSION: ${{ runner.temp }}/x/extension
+          DIF_HOME: ${{ runner.temp }}/dif ci/home
+          DIF_TEST_STACK: ${{ runner.temp }}/dif ci/stack
+          DIF_TEST_SCRATCH: ${{ runner.temp }}/vs
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a node extension/test/run.js; else node extension/test/run.js; fi

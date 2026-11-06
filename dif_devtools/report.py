@@ -70,8 +70,17 @@ def build() -> str:
     return target
 
 
+# Windows: Edge comes with every Windows 10 and 11; Chrome installs for everyone or for one user.
+WINDOWS_BROWSERS = tuple(os.path.join(base, *rest) for base, rest in (
+    (os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"), ("Microsoft", "Edge", "Application", "msedge.exe")),
+    (os.environ.get("PROGRAMFILES", r"C:\Program Files"), ("Microsoft", "Edge", "Application", "msedge.exe")),
+    (os.environ.get("PROGRAMFILES", r"C:\Program Files"), ("Google", "Chrome", "Application", "chrome.exe")),
+    (os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"), ("Google", "Chrome", "Application", "chrome.exe")),
+    (os.environ.get("LOCALAPPDATA", ""), ("Google", "Chrome", "Application", "chrome.exe")),
+) if base)
 BROWSERS = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-            "/Applications/Chromium.app/Contents/MacOS/Chromium", "google-chrome", "chromium", "chromium-browser", "microsoft-edge", "msedge", "chrome")
+            "/Applications/Chromium.app/Contents/MacOS/Chromium", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
+            "microsoft-edge", "microsoft-edge-stable", "msedge", "chrome") + WINDOWS_BROWSERS
 
 
 def find_browser() -> Optional[str]:

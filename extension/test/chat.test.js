@@ -38,16 +38,30 @@ test("only the last turn's words are the answer", () => {
 });
 
 test("chat at a block can read and nothing more", () => {
-  const args = chat.agentArgs({ prompt: "q", tools: chat.READ_ONLY, allowed: chat.READ_ONLY, addDirs: ["/repo"], model: "haiku", system: chat.BLOCK_RULES });
+  const args = chat.agentArgs({ tools: chat.READ_ONLY, allowed: chat.READ_ONLY, addDirs: ["/repo"], model: "haiku", systemFile: "/tmp/dif-rules-1.txt" });
   assert.strictEqual(args[args.indexOf("--tools") + 1], "Read,Grep,Glob");
   assert.ok(!args.join(" ").includes("Edit"));
   assert.ok(args.includes("/repo"));
 });
 
 test("a follow-up resumes the same conversation", () => {
-  const args = chat.agentArgs({ prompt: "q", session: "s1", tools: chat.READ_ONLY });
+  const args = chat.agentArgs({ session: "s1", tools: chat.READ_ONLY });
   assert.strictEqual(args[args.indexOf("--resume") + 1], "s1");
-  assert.ok(!chat.agentArgs({ prompt: "q", tools: chat.READ_ONLY }).includes("--resume"));
+  assert.ok(!chat.agentArgs({ tools: chat.READ_ONLY }).includes("--resume"));
+});
+
+test("no one's words go on the command line: the question goes to stdin and the rules to a file", () => {
+  const args = chat.agentArgs({ prompt: "Why did NAT & egress rise 40%?", tools: chat.READ_ONLY, systemFile: "/tmp/dif-rules-1.txt" });
+  assert.ok(!args.join(" ").includes("NAT"), "the question isn't an argument");
+  assert.strictEqual(args[args.indexOf("--append-system-prompt-file") + 1], "/tmp/dif-rules-1.txt");
+  assert.ok(!args.includes("--append-system-prompt"), "the rules aren't an argument either");
+});
+
+test("a Windows launcher gets every part quoted, and what cmd.exe would change is refused", () => {
+  assert.strictEqual(chat.quoteForCmd("C:\\Users\\Jo Smith\\AppData\\Roaming\\npm\\claude.cmd"), '"C:\\Users\\Jo Smith\\AppData\\Roaming\\npm\\claude.cmd"');
+  assert.strictEqual(chat.quoteForCmd("C:\\dir\\"), '"C:\\dir\\\\"');
+  assert.throws(() => chat.quoteForCmd("%PATH%"));
+  assert.throws(() => chat.quoteForCmd('say "hi"'));
 });
 
 test("the rules forbid invented numbers, and a draft is words only", () => {

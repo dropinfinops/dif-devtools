@@ -13,6 +13,8 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+from . import cli
+
 SKIP = {".terraform", ".git", "node_modules", "__pycache__", ".venv", "venv"}
 MAX_DEPTH = 5
 BACKEND = re.compile(r'\bbackend\s+"(\w+)"\s*\{', re.S)
@@ -110,9 +112,9 @@ def _can_read(uri: str, profile: str) -> bool:
                                                               "AWS_DEFAULT_PROFILE")}
     env["AWS_PROFILE"] = profile
     try:
-        return subprocess.run(["aws", "s3api", "head-object", "--bucket", bucket, "--key", key], env=env, capture_output=True,
+        return subprocess.run(cli.command(["aws", "s3api", "head-object", "--bucket", bucket, "--key", key]), env=env, capture_output=True,
                               timeout=30).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
 
 

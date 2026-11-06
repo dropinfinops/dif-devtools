@@ -60,7 +60,7 @@ async function run() {
     const above = (await vscode.commands.executeCommand("vscode.executeCodeLensProvider", opened.uri, 20))
       .filter((l) => l.range.start.line === decided.line - 1).map((l) => l.command && l.command.title);
     console.log("lenses on", decided.address, JSON.stringify(above));
-    assert.ok(above[0].startsWith("DIF · ") && above.includes("Report"), "a decided block says what the decision did, and links to the report");
+    assert.ok(above[0].startsWith("DIF · ") && above.includes("Decision Tracking"), "a decided block says what the decision did, and links to Decision Tracking");
   }
 
   const small = blocks.find((b) => b.status === "billed" && b.bill_share_pct < 1 && b.file === billed.file && !said[b.key]);

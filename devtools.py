@@ -23,8 +23,9 @@ import os
 import shutil
 import subprocess
 import sys
+from typing import Optional
 
-from dif_devtools import blocks, card, config, decisions, report, stacks, update
+from dif_devtools import blocks, card, cli, config, decisions, report, stacks, update
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = {"title": "Cloud spend", "bills": [], "stacks": [], "accounts": {}}
@@ -48,10 +49,65 @@ def init() -> int:
 
 def _version(command: str) -> str:
     try:
-        out = subprocess.run([command, "--version"], capture_output=True, text=True, timeout=20)
+        out = subprocess.run(cli.command([command, "--version"]), capture_output=True, text=True, timeout=20)
         return (out.stdout or out.stderr).strip().split("\n")[0][:60]
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def _quiet_run(command: list, env: Optional[dict] = None, keep_output: bool = True):
+    """One sign-in check: returncode, the output kept only when asked for, and the error text. A token a CLI prints is never kept."""
+    try:
+        done = subprocess.run(cli.command(command), env=env, timeout=30, text=True,
+                              stdout=subprocess.PIPE if keep_output else subprocess.DEVNULL, stderr=subprocess.PIPE)
+        return done.returncode, (done.stdout or "").strip() if keep_output else "", (done.stderr or "").strip()
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        return 1, "", str(error)
+
+
+def _last_line(text: str) -> str:
+    lines = [line for line in (text or "").splitlines() if line.strip()]
+    return (lines[-1] if lines else "it didn't answer")[:200]
+
+
+def sign_ins(cfg: dict, run=_quiet_run, which=shutil.which) -> list:
+    """Whether each cloud's sign-in works right now, checked with a call that reads nothing but who's signed in: one row per
+    AWS profile a bill uses, and one for Azure and GCP. With no bills yet, every cloud whose CLI is here, so Connect can find
+    them. An expired sign-in shows here with the command that renews it, before a pull fails on it."""
+    bills = cfg.get("bills", [])
+    used = {update_cloud(b) for b in bills} if bills else {c for t, c in (("aws", "AWS"), ("az", "Azure"), ("gcloud", "GCP")) if which(t)}
+    jobs = []
+    if "AWS" in used:
+        for profile in sorted({b.get("profile", "") for b in bills if update_cloud(b) == "AWS"} or {""}):
+            jobs.append(("AWS", profile))
+    jobs += [(c, "") for c in ("Azure", "GCP") if c in used]
+
+    def one(job):
+        cloud, profile = job
+        if cloud == "AWS":
+            code, out, err = run(["aws", "sts", "get-caller-identity", "--query", "Account", "--output", "text"],
+                                 env=config.aws_env(profile) if profile else None)
+            name = f"AWS profile {profile}" if profile else "AWS"
+            low = err.lower()
+            fix = (f"Sign in again: aws sso login{' --profile ' + profile if profile else ''}" if "sso" in low or "expired" in low or "token" in low
+                   else f"Sign in: aws configure sso{' --profile ' + profile if profile else ''}" if "credentials" in low
+                   else _last_line(err))
+            return (name, True, f"signed in, account {out}", "") if code == 0 else (name, False, "not signed in", fix)
+        if cloud == "Azure":
+            code, out, err = run(["az", "account", "get-access-token", "--query", "expiresOn", "--output", "tsv"])
+            if code:
+                return ("Azure", False, "not signed in", "Sign in: az login")
+            _, who, _ = run(["az", "account", "show", "--query", "user.name", "--output", "tsv"])
+            return ("Azure", True, f"signed in as {who}" if who else "signed in", "")
+        code, _, err = run(["gcloud", "auth", "print-access-token", "--quiet"], keep_output=False)
+        if code:
+            return ("GCP", False, "not signed in", "Sign in: gcloud auth login")
+        _, who, _ = run(["gcloud", "config", "get-value", "account"])
+        return ("GCP", True, f"signed in as {who}" if who else "signed in", "")
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=max(1, min(6, len(jobs)))) as pool:
+        return list(pool.map(one, jobs))
 
 
 def checks() -> list:
@@ -65,7 +121,7 @@ def checks() -> list:
     row("Runs on", "Python", py, f"{sys.version.split()[0]} at {sys.executable}", "" if py else "DIF needs Python 3.9 or later.")
     duck = shutil.which("duckdb")
     row("Runs on", "DuckDB", bool(duck), f"{_version('duckdb')} at {duck}" if duck else "missing",
-        "" if duck else "Reinstall DIF DevTools: the Mac package carries DuckDB.")
+        "" if duck else "Reinstall DIF DevTools: its package carries DuckDB.")
     cfg = config.load()
     try:
         row("Runs on", "dif-engine", True, config.engine(cfg))
@@ -82,6 +138,8 @@ def checks() -> list:
                 "" if found else {"AWS": "Install the AWS CLI: https://aws.amazon.com/cli/",
                                   "Azure": "Install the Azure CLI: https://aka.ms/installazurecli",
                                   "GCP": "Install the Google Cloud CLI: https://cloud.google.com/sdk"}[cloud])
+    for name, ok, text, fix in sign_ins(cfg):
+        row("Sign-ins", name, ok, text, fix)
     statuses = {s.get("name"): s for s in (config.read_json("pulls.json", default={}) or {}).get("bills", [])}
     for bill in cfg.get("bills", []):
         last = statuses.get(bill.get("name"))
@@ -130,7 +188,7 @@ def find_stacks(args: argparse.Namespace) -> int:
     known = {os.path.abspath(os.path.expanduser(s.get("root", ""))) for s in config.load().get("stacks", [])}
     profiles = []
     if shutil.which("aws") and any(s.get("s3_state") and not s.get("profile") for s in found["stacks"]):
-        out = subprocess.run(["aws", "configure", "list-profiles"], capture_output=True, text=True)
+        out = subprocess.run(cli.command(["aws", "configure", "list-profiles"]), capture_output=True, text=True)
         profiles = out.stdout.split()
     stacks.pick_profiles(found["stacks"], profiles)
     for stack in found["stacks"]:

@@ -790,6 +790,48 @@ class OneConfig(Home):
         self.assertIsNone(config.migrate())
 
 
+class SignIns(unittest.TestCase):
+    """Check setup's sign-in rows, with a stand-in for the CLIs: no cloud is called."""
+
+    def _rows(self, answers, bills, which=lambda tool: "/bin/" + tool):
+        calls = []
+
+        def run(command, env=None, keep_output=True):
+            calls.append((command, (env or {}).get("AWS_PROFILE"), keep_output))
+            return answers[command[0] + " " + command[1]]
+        return devtools.sign_ins({"bills": bills}, run=run, which=which), calls
+
+    def test_each_aws_profile_a_bill_uses_is_checked_and_an_expired_sso_says_how_to_renew(self):
+        answers = {"aws sts": (255, "", "Error when retrieving token from sso: Token has expired and refresh failed")}
+        rows, calls = self._rows(answers, [{"name": "a", "aws_s3": "s3://b/x/", "profile": "prod"},
+                                           {"name": "b", "aws_s3": "s3://c/y/", "profile": "prod"}])
+        self.assertEqual(len(calls), 1, "one profile, checked once")
+        self.assertEqual(calls[0][1], "prod")
+        self.assertEqual(rows, [("AWS profile prod", False, "not signed in", "Sign in again: aws sso login --profile prod")])
+
+    def test_signed_in_clouds_say_who(self):
+        answers = {"aws sts": (0, "123456789012", ""), "az account": (0, "2026-11-06 10:00:00", ""), "gcloud auth": (0, "", ""),
+                   "gcloud config": (0, "me@example.com", "")}
+        answers["az account"] = (0, "me@example.com", "")
+        rows, calls = self._rows(answers, [{"aws_s3": "s3://b/x/", "profile": "p"}, {"azure": {"account": "s"}},
+                                           {"bigquery": "p.d.gcp_billing_export_v1_X"}])
+        self.assertEqual(rows[0], ("AWS profile p", True, "signed in, account 123456789012", ""))
+        self.assertEqual(rows[1][:2], ("Azure", True))
+        self.assertEqual(rows[2], ("GCP", True, "signed in as me@example.com", ""))
+        token_call = [c for c in calls if c[0][:3] == ["gcloud", "auth", "print-access-token"]][0]
+        self.assertFalse(token_call[2], "the token gcloud prints is never kept")
+        expiry = [c for c in calls if c[0][:3] == ["az", "account", "get-access-token"]][0][0]
+        self.assertIn("expiresOn", expiry, "Azure is asked only for when its token expires, never the token")
+
+    def test_azure_not_signed_in_says_az_login(self):
+        rows, _ = self._rows({"az account": (1, "", "Please run 'az login' to setup account.")}, [{"azure": {"account": "s"}}])
+        self.assertEqual(rows, [("Azure", False, "not signed in", "Sign in: az login")])
+
+    def test_with_no_bills_yet_every_cloud_whose_cli_is_here_is_checked(self):
+        rows, _ = self._rows({"gcloud auth": (1, "", "x")}, [], which=lambda tool: "/bin/gcloud" if tool == "gcloud" else None)
+        self.assertEqual([r[0] for r in rows], ["GCP"])
+
+
 class Currency(unittest.TestCase):
     def _command(self, cfg):
         from dif_devtools import update
