@@ -176,7 +176,7 @@ check('the menu closes after the jump', await run(`return !d.querySelector('.dif
 // The cost report in the same host: Report Builder's Ask buttons call window.difHost.ask(question, where, prompt).
 // A stand-in page with one such button, wired the way Report Builder's app.js wires it.
 const COST = `<!doctype html><html><head><title>Cost report</title></head><body><div class="asks"><button class="ask">What moved most?</button></div>
-<button class="btn print">Print or PDF</button><script>document.querySelector('.print').addEventListener('click', function () {
+<button class="btn print">PDF</button><script>document.querySelector('.print').addEventListener('click', function () {
   if (window.difHost && typeof window.difHost.pdf === 'function') window.difHost.pdf(); else window.print(); });</script>
 <script>document.querySelector('.ask').addEventListener('click', function (ev) { ev.stopPropagation();
   if (window.difHost && typeof window.difHost.ask === 'function') window.difHost.ask('What moved most?', 'the digest', 'A PROMPT FROM THE PAGE', [['Spend', '$12.00 (+5%)'], ['Line one\\nLine two', 'x'], 'junk']); });</script></body></html>`;
@@ -198,9 +198,9 @@ await run(`d.querySelector('button.print').click(); return 1;`);
 await sleep(300);
 await inReport(`window.difHost.pdf()`);
 await sleep(300);
-check('Print or PDF clicked by a script, or called by the page itself, makes nothing', (await sent('pdf')) === 0);
+check('PDF clicked by a script, or called by the page itself, makes nothing', (await sent('pdf')) === 0);
 await click('button.print');
-check("a person's click on Print or PDF asks the editor for the PDF", (await sent('pdf')) === 1);
+check("a person's click on PDF asks the editor for the PDF", (await sent('pdf')) === 1);
 check('the figures behind it come along, each a clean one-line pair, junk dropped',
   asked && JSON.stringify(asked.figures) === JSON.stringify([['Spend', '$12.00 (+5%)'], ['Line one Line two', 'x']]), JSON.stringify(asked && asked.figures));
 

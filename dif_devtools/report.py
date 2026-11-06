@@ -9,6 +9,7 @@ import html
 import json
 import os
 import shutil
+import signal
 import subprocess
 from typing import Any, Dict, Optional
 
@@ -83,6 +84,32 @@ BROWSERS = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Ap
             "microsoft-edge", "microsoft-edge-stable", "msedge", "chrome") + WINDOWS_BROWSERS
 
 
+# Headless Chrome is started so it never asks a keychain or password store for anything (DIF needs none of it), with no pipes
+# to wait on, and in a process group of its own, so on a timeout its helper processes go with it and nothing can hang.
+BROWSER_FLAGS = ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--use-mock-keychain",
+                 "--password-store=basic"]
+
+
+def run_browser(args: list, timeout: int) -> None:
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if os.name == "nt":
+        quiet["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        quiet["start_new_session"] = True
+    proc = subprocess.Popen(args, **quiet)
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+        proc.wait()
+
+
 def find_browser() -> Optional[str]:
     for name in BROWSERS:
         if os.path.exists(name) or shutil.which(name):
@@ -105,10 +132,9 @@ def pdf(source: Optional[str] = None, target: Optional[str] = None) -> str:
     if os.path.exists(target):
         os.unlink(target)
     try:
-        subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
-                        f"--user-data-dir={config.path('.browser')}", "--no-pdf-header-footer", "--print-to-pdf-no-header",
-                        "--virtual-time-budget=10000", f"--print-to-pdf={target}", "file://" + os.path.abspath(printable)],
-                       capture_output=True, text=True, timeout=120)
+        run_browser([browser, *BROWSER_FLAGS, f"--user-data-dir={config.path('.browser')}", "--no-pdf-header-footer",
+                     "--print-to-pdf-no-header", "--virtual-time-budget=10000", f"--print-to-pdf={target}",
+                     "file://" + os.path.abspath(printable)], timeout=120)
     finally:
         os.unlink(printable)
     if not os.path.exists(target):
