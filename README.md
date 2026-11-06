@@ -89,6 +89,20 @@ They're on this repository's **Releases** page. Not sure which? Windows: Setting
 
 From then on, **Update** in the DIF panel pulls the bills again and rebuilds both reports. Bills refresh about daily.
 
+### Finding DIF in VS Code
+
+- **The DIF panel** is in the right-hand sidebar. Press ⌥⌘B on a Mac or Ctrl+Alt+B on Windows and Linux (View > Appearance >
+  Secondary Side Bar), then pick the **DIF** tab. Its title bar has **Your Cloud Cost Report**, **Decision Tracking** and
+  **Update**, and its chat box also takes `/report`, `/decisions`, `/update`, `/connect` and `/check`.
+- **Every action is in the Command Palette** (⇧⌘P on a Mac, Ctrl+Shift+P on Windows and Linux). Type `DIF` to see them.
+- **The DIF item in the status bar**, bottom right, opens Decision Tracking.
+
+### Adding a bill later
+
+Connect opens by itself only the first time. When a new export appears (another account, another cloud, an export you've
+just set up), run **DIF: Connect Your Clouds** from the Command Palette, or type `/connect` in the DIF panel. The new export is
+ticked, and the bills you already have stay as they are.
+
 ## The billing exports DIF reads
 
 DIF reads one export per cloud and never creates or changes one. With no export, Connect says so and links to where you'd
@@ -111,7 +125,7 @@ row), never an outside rate. Anything the bill gives no rate for is left out and
 2. Cost Management > Exports > **Add**. Pick **Cost and usage details (FOCUS)**, daily, month to date.
 3. Choose a storage account, a container and a folder, **Parquet**, and turn **overwrite** on, so each month is one copy.
 4. Give yourself **Storage Blob Data Reader** on that storage account.
-5. The first run arrives within a day. Then press **Update** in the DIF panel, or **Connect** if it wasn't listed before.
+5. The first run arrives within a day. Then run **DIF: Connect Your Clouds** to add it (see [adding a bill later](#adding-a-bill-later)).
 
 ## What DIF reads, and what it never does
 
