@@ -155,8 +155,6 @@ These are open, and being fixed:
 
 - In VS Code, Your Cloud Cost Report shows no Ask buttons. They work in a browser: **DIF: Open Your Cloud Cost Report in
   Browser**.
-- In the PDF, the By cloud and product chart can draw across its neighbour.
-- The full-size view still offers "Add this view to the report", which is going away.
 
 ## Running it from a terminal
 
