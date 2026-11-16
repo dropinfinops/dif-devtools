@@ -41,18 +41,58 @@ def no_charge(resource_type: str) -> bool:
     return resource_type == "aws_route" or resource_type.startswith(NO_CHARGE_PREFIXES)
 
 
+def missing(stack: Dict[str, Any]) -> Optional[str]:
+    """Why a stack has no state to read, or None when it has one. There's nothing to read, so it's left out and Update goes on."""
+    root = stack.get("root", "")
+    if not os.path.isdir(root):
+        return f"Its folder is gone: {root}. It moved or was deleted. Press Connect to remove it and pick it up where it is now."
+    path = os.path.join(root, stack.get("state", "terraform.tfstate"))
+    if not stack.get("s3_state") and not os.path.isfile(path):
+        return f"There's no state at {path} yet. Its blocks show up once it's applied, or press Connect if its state moved."
+    return None
+
+
+def said(left: Dict[str, Any]) -> str:
+    return f"stacks: {left['name']} is left out. {left['why']}"
+
+
 def read_state(stack: Dict[str, Any]) -> Dict[str, Any]:
-    """Local state by path, or a remote copy streamed from S3 and never written to disk."""
+    """Local state by path, or a remote copy streamed from S3 and never written to disk.
+
+    State that's there but can't be read stops Update with what happened: leaving the stack out would show its decisions
+    as not on the bill yet."""
+    name = stack.get("name")
     if stack.get("s3_state"):
         env = dict(os.environ)
+        where = stack["s3_state"] + (f" with profile {stack['profile']}" if stack.get("profile") else "")
         if stack.get("profile"):
             env["AWS_PROFILE"] = stack["profile"]
-            for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_DEFAULT_PROFILE"):
-                env.pop(name, None)
-        out = subprocess.run(cli.command(["aws", "s3", "cp", stack["s3_state"], "-"]), env=env, capture_output=True, text=True, check=True)
-        return json.loads(out.stdout)
-    with open(os.path.join(stack["root"], stack.get("state", "terraform.tfstate")), encoding="utf-8") as fh:
-        return json.load(fh)
+            for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_DEFAULT_PROFILE"):
+                env.pop(key, None)
+        try:
+            out = subprocess.run(cli.command(["aws", "s3", "cp", stack["s3_state"], "-"]), env=env, capture_output=True, text=True)
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"Couldn't read the state of {name} at {where}: {error}. Check that the AWS CLI is installed, then press Update.")
+        if out.returncode:
+            reason = ([l.strip() for l in (out.stderr or "").splitlines() if l.strip()] or ["the AWS CLI gave no reason"])[-1][:300]
+            low = reason.lower()
+            fix = (f"Sign in again with aws sso login{' --profile ' + stack['profile'] if stack.get('profile') else ''}, then press Update."
+                   if "sso" in low or "expired" in low or "token" in low else "Once this sign-in can read it, press Update.")
+            raise SystemExit(f"Couldn't read the state of {name} at {where}: {reason}. {fix}")
+        text = out.stdout
+    else:
+        where = os.path.join(stack["root"], stack.get("state", "terraform.tfstate"))
+        try:
+            with open(where, encoding="utf-8") as fh:
+                text = fh.read()
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"Couldn't read the state of {name} at {where}: {getattr(error, 'strerror', None) or error}. "
+                             "Once it can be read, press Update.")
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise SystemExit(f"Couldn't read the state of {name} at {where}: it isn't a Terraform state (not valid JSON). "
+                         "If Terraform is writing it right now, let it finish, then press Update.") from None
 
 
 def identifiers(resource_type: str, attributes: Dict[str, Any]) -> List[str]:
@@ -338,10 +378,16 @@ def build() -> Dict[str, Any]:
     if document is None:
         raise SystemExit("No facts yet. Run: python3 devtools.py update")
     index = Index()
+    left_out = []
     for stack in cfg.get("stacks", []):
+        why = missing(stack)
+        if why:
+            left_out.append({"name": stack.get("name"), "root": stack.get("root"), "why": why})
+            continue
         index.add_stack(stack, read_state(stack))
     result, months_by_team = join(document["facts"]["resources"], index, cfg.get("accounts") or {})
     result["as_of"] = document["as_of"]
+    result["left_out"] = left_out
     config.write_json(result, "blocks.json")
     config.write_json(ownership(months_by_team, document["facts"]["trends"]), "ownership.json")
     return result

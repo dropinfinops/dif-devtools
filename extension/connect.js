@@ -214,4 +214,19 @@ function sourceKey(bill) {
   return null;
 }
 
-module.exports = { connectPage, sourceKey };
+// What connect-stacks did, as the one line Connect shows.
+function stacksLine(done) {
+  const parts = [`${done.added.length} added`];
+  if (done.kept.length) parts.push(`${done.kept.length} already connected`);
+  if ((done.moved || []).length) parts.push(`${done.moved.join(", ")} now read from where its state moved`);
+  if ((done.removed || []).length) parts.push(`${done.removed.join(", ")} removed because its folder is gone`);
+  return `stacks: ${parts.join(", ")}`;
+}
+
+// The stacks the last Update left out, and why, for those still in the config: Connect may have removed one since.
+function leftOut(blocks, stacks, resolve = (p) => p) {
+  const roots = new Set((stacks || []).map((s) => resolve(s.root || "")));
+  return ((blocks || {}).left_out || []).filter((s) => roots.has(resolve(s.root || "")));
+}
+
+module.exports = { connectPage, sourceKey, stacksLine, leftOut };

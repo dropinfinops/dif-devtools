@@ -890,12 +890,92 @@ class Stacks(unittest.TestCase):
         self.assertIn("No AWS profile", found[1]["unreadable"])
 
     def test_a_stack_already_in_the_config_keeps_its_team_and_product(self):
-        cfg = {"stacks": [{"name": "Platform", "root": "/r/web", "state": "terraform.tfstate.backup", "team": "platform"}]}
-        done = stacks.merge(cfg, [{"name": "web", "root": "/r/web", "state": "terraform.tfstate", "known": True, "resources": 0},
-                                  {"name": "db", "root": "/r/db", "state": "terraform.tfstate", "resources": 3}])
-        self.assertEqual(done, {"added": ["db"], "kept": ["web"]})
-        self.assertEqual(cfg["stacks"][0]["team"], "platform")
-        self.assertEqual(cfg["stacks"][1], {"name": "db", "root": "/r/db", "state": "terraform.tfstate"})
+        web = self.folder("web", {"main.tf": "", "terraform.tfstate": "{}", "terraform.tfstate.backup": "{}"})
+        db = self.folder("db", {"main.tf": ""})
+        cfg = {"stacks": [{"name": "Platform", "root": web, "state": "terraform.tfstate.backup", "team": "platform"}]}
+        done = stacks.merge(cfg, [{"name": "web", "root": web, "state": "terraform.tfstate", "known": True, "resources": 0},
+                                  {"name": "db", "root": db, "state": "terraform.tfstate", "resources": 3}])
+        self.assertEqual(done, {"added": ["db"], "kept": ["web"], "moved": [], "removed": []})
+        self.assertEqual(cfg["stacks"][0], {"name": "Platform", "root": web, "state": "terraform.tfstate.backup", "team": "platform"})
+        self.assertEqual(cfg["stacks"][1], {"name": "db", "root": db, "state": "terraform.tfstate"})
+
+    def test_connect_removes_a_stack_whose_folder_is_gone(self):
+        here = self.folder("examples/azure", {"main.tf": "", "terraform.tfstate": "{}"})
+        gone = os.path.join(self.tmp.name, "stacks", "azure")
+        cfg = {"stacks": [{"name": "azure", "root": gone, "state": "terraform.tfstate"}]}
+        done = stacks.merge(cfg, [{"name": "azure", "root": here, "state": "terraform.tfstate"}])
+        self.assertEqual(done, {"added": ["azure"], "kept": [], "moved": [], "removed": ["azure"]})
+        self.assertEqual([s["root"] for s in cfg["stacks"]], [here])
+        self.assertEqual(stacks.merge(cfg, []), {"added": [], "kept": [], "moved": [], "removed": []})
+        self.assertEqual([s["root"] for s in cfg["stacks"]], [here])
+
+    def test_connect_reads_state_from_where_it_moved_and_keeps_the_rest(self):
+        # Moving to S3 leaves the old local file behind; DIF must stop reading it.
+        web = self.folder("web", {"main.tf": "", "terraform.tfstate": "{}"})
+        db = self.folder("db", {"main.tf": "", "now.tfstate": "{}"})
+        cfg = {"stacks": [{"name": "Web", "root": web, "state": "terraform.tfstate", "team": "web", "product": "Site"},
+                          {"name": "DB", "root": db, "state": "terraform.tfstate", "team": "data"}]}
+        done = stacks.merge(cfg, [{"name": "web", "root": web, "s3_state": "s3://tf/web", "profile": "p"},
+                                  {"name": "db", "root": db, "state": "now.tfstate"}])
+        self.assertEqual(done["moved"], ["Web", "DB"])
+        self.assertEqual(cfg["stacks"][0], {"name": "Web", "root": web, "s3_state": "s3://tf/web", "profile": "p", "team": "web", "product": "Site"})
+        self.assertEqual(cfg["stacks"][1], {"name": "DB", "root": db, "state": "now.tfstate", "team": "data"})
+        back = stacks.merge(cfg, [{"name": "web", "root": web, "state": "terraform.tfstate"}])
+        self.assertEqual(back["moved"], ["Web"])
+        self.assertEqual(cfg["stacks"][0], {"name": "Web", "root": web, "state": "terraform.tfstate", "team": "web", "product": "Site"})
+
+
+class LeftOut(Home):
+    """A stack whose state isn't where the config says: left out with why, or Update stops and says what happened."""
+
+    def setUp(self):
+        super().setUp()
+        config.write_json({"as_of": "2026-10-03", "facts": {"resources": {"window": {}, "resources": [], "without_id": []},
+                                                            "trends": {"months": [], "total_effective": []}}}, "facts.json")
+        with open(os.path.join(self.repo, "terraform.tfstate"), "w") as fh:
+            json.dump(state(resource("aws_db_instance", "db", id="db-123456")), fh)
+
+    def connect(self, *extra):
+        config.write_json({"stacks": [{"name": "s", "root": self.repo}, *extra]}, "config.json")
+
+    def test_a_stack_whose_folder_is_gone_is_left_out_and_the_rest_build(self):
+        gone = os.path.join(self.tmp.name, "stacks", "azure")
+        self.connect({"name": "azure", "root": gone, "state": "terraform.tfstate"})
+        result = blocks.build()
+        self.assertEqual([b["address"] for b in result["blocks"]], ["aws_db_instance.db"])
+        (left,) = result["left_out"]
+        self.assertIn(f"Its folder is gone: {gone}.", left["why"])
+        self.assertTrue(blocks.said(left).startswith("stacks: azure is left out. "))
+        self.assertIn("Press Connect", left["why"])
+        self.assertEqual(config.read_json("blocks.json")["left_out"], result["left_out"])
+
+    def test_a_folder_with_no_state_is_left_out(self):
+        empty = os.path.join(self.tmp.name, "new")
+        os.makedirs(empty)
+        self.connect({"name": "new", "root": empty})
+        (left,) = blocks.build()["left_out"]
+        self.assertIn("There's no state at", left["why"])
+
+    def test_state_that_cant_be_read_stops_update_with_what_happened(self):
+        self.connect({"name": "Landing page", "root": self.repo, "s3_state": "s3://tf/lp", "profile": "web"})
+        real = blocks.subprocess.run
+        blocks.subprocess.run = lambda *a, **kw: subprocess.CompletedProcess(a, 1, "", "\nError when retrieving token from sso: Token has expired\n")
+        try:
+            with self.assertRaises(SystemExit) as stop:
+                blocks.build()
+        finally:
+            blocks.subprocess.run = real
+        text = str(stop.exception)
+        self.assertIn("Landing page at s3://tf/lp with profile web: Error when retrieving token from sso", text)
+        self.assertIn("aws sso login --profile web, then press Update", text)
+
+    def test_a_state_file_that_isnt_json_stops_update(self):
+        with open(os.path.join(self.repo, "terraform.tfstate"), "w") as fh:
+            fh.write("{")
+        self.connect()
+        with self.assertRaises(SystemExit) as stop:
+            blocks.build()
+        self.assertIn("isn't a Terraform state", str(stop.exception))
 
 
 class Checks(Home):
@@ -913,6 +993,18 @@ class Checks(Home):
         self.assertIsNone(rows["Azure e"]["ok"])
         self.assertIn("hasn't delivered", rows["Azure e"]["text"])
         self.assertIn("press Update", rows["GCP g"]["text"])
+
+    def test_a_stack_whose_folder_is_gone_says_so_with_its_fix(self):
+        config.write_json({"stacks": [{"name": "azure", "root": os.path.join(self.tmp.name, "gone")}], "bills": []}, "config.json")
+        real = devtools.sign_ins
+        devtools.sign_ins = lambda cfg: []
+        try:
+            (row,) = [r for r in devtools.checks() if r["area"] == "Stacks"]
+        finally:
+            devtools.sign_ins = real
+        self.assertIs(row["ok"], False)
+        self.assertIn("folder is gone", row["text"])
+        self.assertIn("Press Connect", row["fix"])
 
 
 if __name__ == "__main__":

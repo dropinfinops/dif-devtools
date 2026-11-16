@@ -158,13 +158,16 @@ def checks() -> list:
     if not cfg.get("bills"):
         row("Bills", "Bills", False, "none set up", "Press Connect in the DIF panel.")
     for stack in cfg.get("stacks", []):
-        if stack.get("s3_state"):
+        if not os.path.isdir(stack.get("root", "")):
+            row("Stacks", stack.get("name"), False, f"folder is gone: {stack.get('root', '')}",
+                "It moved or was deleted. Press Connect to remove it and pick it up where it is now.")
+        elif stack.get("s3_state"):
             row("Stacks", stack.get("name"), True, f"state in {stack['s3_state']}, read at Update")
         else:
             state = os.path.join(stack.get("root", ""), stack.get("state", "terraform.tfstate"))
             ok = os.path.exists(state)
             row("Stacks", stack.get("name"), ok, state if ok else f"no state file at {state}",
-                "" if ok else "Apply the stack once, or point its state at the right file.")
+                "" if ok else "Apply the stack once, or press Connect if its state moved.")
     return rows
 
 
@@ -224,7 +227,10 @@ def report_command(args: argparse.Namespace) -> int:
 
 
 def blocks_command(_: argparse.Namespace) -> int:
-    print(json.dumps(blocks.build()["coverage"], indent=2))
+    found = blocks.build()
+    for left in found["left_out"]:
+        print(blocks.said(left), file=sys.stderr)
+    print(json.dumps(found["coverage"], indent=2))
     return 0
 
 

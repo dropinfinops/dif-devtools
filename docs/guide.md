@@ -148,6 +148,9 @@ row), never an outside rate. Anything the bill gives no rate for is left out and
 | "No coding agent found" | Install Claude Code and sign in, or set `dif.agentPath` to the agent. |
 | A cloud's CLI is missing, though you installed it | Restart VS Code, so it picks up the new PATH. |
 | No PDF | Install Chrome, or on Linux Chromium. Everything else works without one. |
+| Update says a stack "is left out. Its folder is gone" | The stack moved or was deleted. Press Connect: it removes the old one and picks the stack up where it is now. The rest of Update ran. |
+| Update says there's "no state at" a stack's path yet | It hasn't been applied, or its state moved. Apply it once, or press Connect. |
+| Update can't read a stack's state in S3 | The line says what AWS answered. If the sign-in expired, run `aws sso login --profile <name>`, then press Update. |
 
 ## Known issues
 

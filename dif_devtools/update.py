@@ -37,7 +37,8 @@ def rebuild(profile: str = "") -> List[str]:
     """Everything downstream of the facts. With no profile, nothing here touches the cloud and it's safe to rerun."""
     done = []
     if (config.load().get("stacks")):
-        blocks.build()
+        for left in blocks.build()["left_out"]:
+            print(blocks.said(left))
         done.append("blocks.json")
         if profile:
             done.append(price(profile))

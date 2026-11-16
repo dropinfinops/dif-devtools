@@ -16,7 +16,7 @@ const browser = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 if (!browser) { console.log('skip: no Chrome, Edge or Chromium'); process.exit(0); }
 
-const { connectPage, sourceKey } = createRequire(import.meta.url)(join(root, 'extension', 'connect.js'));
+const { connectPage, sourceKey, stacksLine, leftOut } = createRequire(import.meta.url)(join(root, 'extension', 'connect.js'));
 const folder = mkdtempSync(join(tmpdir(), 'dif-connect-'));
 const stand = '<script nonce="test">window.acquireVsCodeApi = () => ({ postMessage: (m) => (window.sent = window.sent || []).push(m) });</script>';
 writeFileSync(join(folder, 'connect.html'), connectPage('test').replace('<body>', '<body>' + stand));
@@ -108,6 +108,10 @@ check('what Update said stays visible', await run(`return document.getElementByI
 
 check('a bill matches one already connected by where it comes from, not its name', sourceKey({ aws_s3: 's3://b/p/n/data/' }) === sourceKey({ aws_s3: 's3://b/p/n/data' }) &&
   sourceKey({ bigquery: 'p.d.gcp_billing_export_v1_ABC' }) === sourceKey({ bigquery: 'q.e.gcp_billing_export_resource_v1_ABC' }));
+check('Connect says which stack moved and which was removed', stacksLine({ added: ['azure'], kept: ['web', 'db'], moved: ['Web'], removed: ['azure'] }) ===
+  'stacks: 1 added, 2 already connected, Web now read from where its state moved, azure removed because its folder is gone');
+check('Update names only the left-out stacks still connected', leftOut({ left_out: [{ name: 'a', root: '/x' }, { name: 'b', root: '/y' }] },
+  [{ root: '/y' }]).map((s) => s.name).join() === 'b' && leftOut(null, []).length === 0);
 check('no errors on the page', errors.length === 0, errors.join(' | '));
 
 chrome.kill();

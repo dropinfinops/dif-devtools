@@ -131,17 +131,34 @@ def pick_profiles(found: List[Dict[str, Any]], profiles: List[str], can_read: Ca
                 stack["unreadable"] = "No AWS profile on this machine can read this state."
 
 
+LOCATION = ("state", "s3_state", "profile")
+
+
 def merge(cfg: Dict[str, Any], chosen: List[Dict[str, Any]]) -> Dict[str, List[str]]:
-    """Add the chosen stacks. One already there, by its folder, is left exactly as it is: its team and product are the person's."""
+    """Add the chosen stacks, and remove any whose folder is gone: it moved or was deleted, and Connect finds it where it is now.
+
+    One already there, by its folder, keeps its name, team, product and state file: those are the person's. Its state is read
+    from where Connect found it only when the backend changed (local to S3, S3 to local, or another bucket or key), because
+    Terraform leaves the old local file behind and DIF would go on reading it, or when its local state file is gone."""
     have = cfg.setdefault("stacks", [])
-    roots = {os.path.abspath(os.path.expanduser(s.get("root", ""))) for s in have}
-    added, kept = [], []
+    removed = [s.get("name") for s in have if not os.path.isdir(os.path.expanduser(s.get("root", "")))]
+    have[:] = [s for s in have if os.path.isdir(os.path.expanduser(s.get("root", "")))]
+    by_root = {os.path.abspath(os.path.expanduser(s.get("root", ""))): s for s in have}
+    added, kept, moved = [], [], []
     for stack in chosen:
         root = os.path.abspath(os.path.expanduser(stack["root"]))
-        if root in roots:
-            kept.append(stack["name"])
+        known = by_root.get(root)
+        if known is None:
+            entry = {k: v for k, v in stack.items() if k in ("name", "root") + LOCATION}
+            have.append(entry)
+            by_root[root] = entry
+            added.append(stack["name"])
             continue
-        have.append({k: v for k, v in stack.items() if k in ("name", "root", "state", "s3_state", "profile")})
-        roots.add(root)
-        added.append(stack["name"])
-    return {"added": added, "kept": kept}
+        kept.append(stack["name"])
+        local_gone = not known.get("s3_state") and not os.path.isfile(os.path.join(root, known.get("state") or "terraform.tfstate"))
+        if (known.get("s3_state") or None) != (stack.get("s3_state") or None) or local_gone:
+            for key in LOCATION:
+                known.pop(key, None)
+            known.update({k: stack[k] for k in LOCATION if stack.get(k)})
+            moved.append(known.get("name") or stack["name"])
+    return {"added": added, "kept": kept, "moved": moved, "removed": removed}

@@ -11,7 +11,7 @@ const lens = require("./lens");
 const record = require("./record");
 const { escapeHtml, toHtml } = require("./markdown");
 const { reportPanel } = require("./panel");
-const { connectPage, sourceKey } = require("./connect");
+const { connectPage, sourceKey, stacksLine, leftOut } = require("./connect");
 const { sidePanel } = require("./sidepanel");
 
 const PANEL = "difReport";
@@ -830,10 +830,11 @@ async function connect(message) {
         const done = JSON.parse(await runEngine(["connect", "--config", path.join(home(), "config.json"), "--bills", path.join(tmp, "bills.json")]));
         say(`bills: ${done.added.length} added${done.kept.length ? `, ${done.kept.length} already connected` : ""}`);
       }
-      if (stacksChosen.length) {
+      // Run even with nothing ticked, so a stack whose folder is gone is removed.
+      if (stacksChosen.length || ((readHome("config.json") || {}).stacks || []).length) {
         fs.writeFileSync(path.join(tmp, "stacks.json"), JSON.stringify(stacksChosen));
         const done = JSON.parse(await run(["connect-stacks", path.join(tmp, "stacks.json")]));
-        say(`stacks: ${done.added.length} added${done.kept.length ? `, ${done.kept.length} already connected` : ""}`);
+        if (stacksChosen.length || done.removed.length) say(stacksLine(done));
       }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -882,6 +883,11 @@ function openConnect(mode = "connect") {
 
 function withProgress(message, work) {
   return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: message }, work);
+}
+
+// A message's button, acted on whenever it's clicked, without holding up whatever showed it.
+function offer(shown, act) {
+  shown.then((choice) => { if (choice) act(); });
 }
 
 function blockAtCursor() {
@@ -940,22 +946,22 @@ function activate(context) {
     register("dif.recordAt", recordAt),
     register("dif.openDecision", openDecision),
     // One Update: the decisions side first, then the cost report when Report Builder is set up here. Each reads the bills it pulls.
+    // Its messages aren't awaited: the progress would stay open until someone clicked one.
     register("dif.update", () => withProgress("DIF: pulling the bills and rebuilding", async (progress) => {
       try {
         if (!connected().bills) {
-          const choice = await vscode.window.showInformationMessage("DIF has no bills connected yet.", "Connect");
-          if (choice) openConnect();
+          offer(vscode.window.showInformationMessage("DIF has no bills connected yet.", "Connect"), () => openConnect());
           return;
         }
         const held = await updateAll((line) => progress.report({ message: line.slice(0, 80) }));
-        if (held) vscode.window.showInformationMessage("DIF is up to date.");
-        else {
-          const choice = await vscode.window.showInformationMessage("DIF: no bill has arrived yet.", "Check setup");
-          if (choice) openConnect("check");
-        }
+        const left = held ? leftOut(readHome("blocks.json"), (readHome("config.json") || {}).stacks, (p) => path.resolve(p)) : [];
+        if (left.length) {
+          const text = left.map((s) => `${s.name} is left out. ${s.why}`).join(" ");
+          offer(vscode.window.showWarningMessage(`DIF is up to date. ${text}`, "Connect"), () => openConnect());
+        } else if (held) vscode.window.showInformationMessage("DIF is up to date.");
+        else offer(vscode.window.showInformationMessage("DIF: no bill has arrived yet.", "Check setup"), () => openConnect("check"));
       } catch (error) {
-        const choice = await vscode.window.showErrorMessage(`DIF update failed: ${error.message}`, "Check setup");
-        if (choice) openConnect("check");
+        offer(vscode.window.showErrorMessage(`DIF update failed: ${error.message}`, "Check setup"), () => openConnect("check"));
       }
     })),
     register("dif.connect", () => openConnect()),
