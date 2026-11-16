@@ -14,7 +14,7 @@ def pull(engine: str) -> None:
 
 
 def facts(folders: List[str], cfg: Dict[str, Any], engine: str) -> None:
-    # Every amount in one currency, the shared config's (USD unless it says otherwise), the same one Your Cloud Cost Report
+    # Every amount in one currency, the shared config's (USD unless it says otherwise), the same one Your Cloud Spend
     # uses. With USD the engine reads every bill and converts each row with its bill's own figures; facts.json lists what it
     # converted and anything left out, and the brief says so.
     command = [sys.executable, engine, "facts"] + folders + ["--out", config.path("facts.json"),

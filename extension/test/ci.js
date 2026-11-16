@@ -36,13 +36,13 @@ async function run() {
   assert.strictEqual(facts.source.converted[0].currency, "CAD", "the Azure bill was converted with its own figures");
   const blocks = JSON.parse(fs.readFileSync(path.join(home, "blocks.json"), "utf8")).blocks;
   assert.ok(blocks.filter((b) => b.status === "billed").length >= 3, "the sample stack's blocks have billed cost");
-  assert.ok(fs.existsSync(path.join(home, "report", "report.html")), "Your Cloud Cost Report was built");
+  assert.ok(fs.existsSync(path.join(home, "report", "report.html")), "Your Cloud Spend was built");
 
   await vscode.commands.executeCommand("dif.openReport");
   const rendered = await until(() => api.seen.rendered, "Decision Tracking drew", 60);
   assert.strictEqual(rendered.title, "Decision Tracking");
   await vscode.commands.executeCommand("dif.openCostReport");
-  const cost = await until(() => api.seen.cost && api.seen.cost.height > 0 && api.seen.cost, "Your Cloud Cost Report drew", 60);
+  const cost = await until(() => api.seen.cost && api.seen.cost.height > 0 && api.seen.cost, "Your Cloud Spend drew", 60);
   console.log(`${seconds()}s both reports drawn: decision page "${rendered.title}", cost report ${cost.height}px`);
 
   const log = () => (fs.existsSync(process.env.DIF_FAKE_LOG) ? fs.readFileSync(process.env.DIF_FAKE_LOG, "utf8") : "");

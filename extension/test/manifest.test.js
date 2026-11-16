@@ -10,7 +10,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "ut
 const source = fs.readFileSync(path.join(root, "extension", "extension.js"), "utf8");
 const declared = new Set(manifest.contributes.commands.map((c) => c.command));
 
-test("the DIF panel's title bar holds Your Cloud Cost Report, Decision Tracking and Update, in that order", () => {
+test("the DIF panel's title bar holds Your Cloud Spend, Decision Tracking and Update, in that order", () => {
   const bar = manifest.contributes.menus["view/title"].filter((m) => m.when === "view == dif.panel").sort((a, b) => a.group.localeCompare(b.group));
   assert.deepStrictEqual(bar.map((m) => m.command), ["dif.openCostReport", "dif.openReport", "dif.update"]);
   for (const m of bar) assert.ok(manifest.contributes.commands.find((c) => c.command === m.command).icon, `${m.command} needs an icon`);
@@ -43,7 +43,7 @@ test("slash words in the chat box are handled by code", () => {
 
 test("a question from the cost report carries the numbers that part of the page shows", () => {
   const prompt = lens.costPrompt("Why did tokens rise 64%?", "AI tokens", [["Tokens", "1.20M (September 2026: 0.73M, +64%)"], ["Tokens, output", "0.30M"]]);
-  assert.ok(prompt.startsWith("Why did tokens rise 64%?\n\nAsked from Your Cloud Cost Report, AI tokens."));
+  assert.ok(prompt.startsWith("Why did tokens rise 64%?\n\nAsked from Your Cloud Spend, AI tokens."));
   assert.ok(prompt.includes("- Tokens: 1.20M (September 2026: 0.73M, +64%)"));
   assert.ok(prompt.includes("Quote them as they are"));
 });

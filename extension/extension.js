@@ -355,8 +355,8 @@ function reportTalk(target) {
 }
 
 function costTalk(where) {
-  const talk = conversation(COST, () => ({ target: { button: "Ask", resource: "Your Cloud Cost Report", project: "Your Cloud Cost Report" } }));
-  if (where) talk.target = { button: "Ask", resource: where, project: "Your Cloud Cost Report" };
+  const talk = conversation(COST, () => ({ target: { button: "Ask", resource: "Your Cloud Spend", project: "Your Cloud Spend" } }));
+  if (where) talk.target = { button: "Ask", resource: where, project: "Your Cloud Spend" };
   return talk;
 }
 
@@ -717,7 +717,7 @@ function costHtml() {
   const why = !reportBuilder() ? "DIF couldn't find Report Builder. Reinstall DIF DevTools, which carries it."
     : !costReady() ? "No bills connected yet. Run <b>DIF: Connect Your Clouds</b> from the Command Palette, or type <code>/connect</code> in the DIF panel."
     : pulls.length && !pulls.some((b) => b.has_files) ? `No bill has arrived yet.<ul>${waiting}</ul>The next Update reads each one once its cloud delivers it.`
-    : "Your Cloud Cost Report isn't built yet. Press Update in the DIF panel.";
+    : "Your Cloud Spend isn't built yet. Press Update in the DIF panel.";
   return `<!doctype html><body style='font-family:sans-serif;padding:24px;color:#1f2430;line-height:1.5'>${why}</body>`;
 }
 
@@ -728,9 +728,9 @@ function openCostReport(column) {
     costPanel.reveal();
     return costPanel;
   }
-  costPanel = vscode.window.createWebviewPanel(COST_PANEL, "Your Cloud Cost Report", column, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  costPanel = vscode.window.createWebviewPanel(COST_PANEL, "Your Cloud Spend", column, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
   costPanel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
-  costPanel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"), { title: "Your Cloud Cost Report" });
+  costPanel.webview.html = reportPanel(crypto.randomBytes(16).toString("hex"), { title: "Your Cloud Spend" });
   costPanel.webview.onDidReceiveMessage(async (message) => {
     if (message.type === "ready") costPanel.webview.postMessage({ type: "report", html: costHtml() });
     if (message.type === "rendered") seen.cost = message;
@@ -850,7 +850,7 @@ async function connect(message) {
     }
     const rows = await checkRows();
     seen.connected = { held, rows };
-    postConnect({ type: "checks", rows, title: held ? "Connected. Decision Tracking and Your Cloud Cost Report are open" : "Connected. Waiting for the first bill" });
+    postConnect({ type: "checks", rows, title: held ? "Connected. Decision Tracking and Your Cloud Spend are open" : "Connected. Waiting for the first bill" });
   } catch (error) {
     seen.connected = { error: error.message };
     postConnect({ type: "failed", text: error.message });
@@ -967,7 +967,7 @@ function activate(context) {
     register("dif.connect", () => openConnect()),
     register("dif.checkSetup", () => openConnect("check")),
     register("dif.openCostReport", openCostReport),
-    register("dif.exportCostPdf", () => withProgress("DIF: writing Your Cloud Cost Report as a PDF", async () => {
+    register("dif.exportCostPdf", () => withProgress("DIF: writing Your Cloud Spend as a PDF", async () => {
       try {
         const out = await runBuilder(["pdf"]);
         const pdf = out.trim().split("\n").pop().replace("wrote ", "");

@@ -1,5 +1,5 @@
 // The README's pictures, from a clean install's made-up sample bills (extension/test/fixture-home.py), drawn in headless
-// Chrome: Your Cloud Cost Report, Decision Tracking, Connect, Check setup and the DIF panel (in VS Code's light colours).
+// Chrome: Your Cloud Spend, Decision Tracking, Connect, Check setup and the DIF panel (in VS Code's light colours).
 // Nothing in them is a real bill or account.
 //
 //   node scripts/screenshots.mjs <sample DIF folder, after an Update> [out folder, default docs/images]
@@ -69,7 +69,7 @@ const found = { type: 'found',
           { name: 'Azure focus-cost', about: 'FOCUS export to storage billing, last run succeeded', azure: { account: 'billing' } },
           { name: 'GCP shop-prod', about: 'with resource ids, 6,284 rows', bigquery: 'shop-prod.billing.gcp_billing_export_resource_v1_X' }],
   notes: [], stacks: [{ name: 'platform', root: '/repos/platform', state: 'terraform.tfstate', resources: 42 }], stackNotes: [] };
-const checks = { type: 'checks', title: 'Connected. Decision Tracking and Your Cloud Cost Report are open', rows: [
+const checks = { type: 'checks', title: 'Connected. Decision Tracking and Your Cloud Spend are open', rows: [
   { area: 'Runs on', name: 'DIF DevTools', ok: true, text: '0.7.1, Python and DuckDB carried in the extension' },
   { area: 'Sign-ins', name: 'AWS profile prod', ok: true, text: 'signed in, account 111111111111' },
   { area: 'Sign-ins', name: 'Azure', ok: true, text: 'signed in as you@example.com' },

@@ -3,7 +3,7 @@
 Your real cloud bill inside VS Code: what each Terraform block costs, what you decided about it, and a cloud cost report,
 built on your own machine from your own bills.
 
-![Your Cloud Cost Report](docs/images/cost-report.png)
+![Your Cloud Spend](docs/images/cost-report.png)
 
 ## Get going
 

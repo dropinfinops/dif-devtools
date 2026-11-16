@@ -33,7 +33,7 @@ the history, so the diff between commits shows what changed. A daily check compa
   counting at its review date unless someone reconfirms it.
 - **Accepted:** this costs more, on purpose, and here's why.
 
-**Decision Tracking,** a report of decisions, not of the bill (spend by service and month is Your Cloud Cost Report, from
+**Decision Tracking,** a report of decisions, not of the bill (spend by service and month is Your Cloud Spend, from
 [Report Builder](../../dif-report-builder)).
 Saved, Avoided and On purpose, each its own figure and never added up; then what moved with no decision; then each
 decision as a fork, what could have been against what is. Each row opens to its record, and in the editor its buttons
@@ -85,7 +85,7 @@ They're on this repository's **Releases** page. Not sure which? Windows: Setting
 2. Open the folder that holds your Terraform. **Connect** opens by itself the first time. It lists the bills your sign-ins
    can read and the Terraform stacks in your open folders, and ticks everything worth reading.
 3. Press **Connect**. DIF copies each bill to your machine, builds both reports and opens them: **Decision Tracking** and
-   **Your Cloud Cost Report**. The first time takes about a minute; a large bill takes longer.
+   **Your Cloud Spend**. The first time takes about a minute; a large bill takes longer.
 4. Anything missing shows in **DIF: Check Setup** (or type `/check` in the DIF panel), each row with the one thing that
    fixes it: a CLI to install, a sign-in that expired, a bill not delivered yet.
 
@@ -94,7 +94,7 @@ From then on, **Update** in the DIF panel pulls the bills again and rebuilds bot
 ### Finding DIF in VS Code
 
 - **The DIF panel** is in the right-hand sidebar. Press ⌥⌘B on a Mac or Ctrl+Alt+B on Windows and Linux (View > Appearance >
-  Secondary Side Bar), then pick the **DIF** tab. Its title bar has **Your Cloud Cost Report**, **Decision Tracking** and
+  Secondary Side Bar), then pick the **DIF** tab. Its title bar has **Your Cloud Spend**, **Decision Tracking** and
   **Update**, and its chat box also takes `/report`, `/decisions`, `/update`, `/connect` and `/check`.
 - **Every action is in the Command Palette** (⇧⌘P on a Mac, Ctrl+Shift+P on Windows and Linux). Type `DIF` to see them.
 - **The DIF item in the status bar**, bottom right, opens Decision Tracking.
@@ -156,7 +156,7 @@ row), never an outside rate. Anything the bill gives no rate for is left out and
 
 These are open, and being fixed:
 
-- In VS Code, Your Cloud Cost Report shows no Ask buttons. They work in a browser: **DIF: Open Your Cloud Cost Report in
+- In VS Code, Your Cloud Spend shows no Ask buttons. They work in a browser: **DIF: Open Your Cloud Spend in
   Browser**.
 
 ## Running it from a terminal
