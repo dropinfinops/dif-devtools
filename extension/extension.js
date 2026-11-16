@@ -971,8 +971,7 @@ function activate(context) {
       try {
         const out = await runBuilder(["pdf"]);
         const pdf = out.trim().split("\n").pop().replace("wrote ", "");
-        const choice = await vscode.window.showInformationMessage(`Saved ${pdf}`, "Open");
-        if (choice) await vscode.env.openExternal(vscode.Uri.file(pdf));
+        offer(vscode.window.showInformationMessage(`Saved ${pdf}`, "Open"), () => vscode.env.openExternal(vscode.Uri.file(pdf)));
       } catch (error) {
         vscode.window.showErrorMessage(`DIF: ${error.message}`);
       }
@@ -986,8 +985,7 @@ function activate(context) {
       try {
         const out = await run(["report", "--pdf"]);
         const pdf = out.trim().split("\n").pop().replace("wrote ", "");
-        const choice = await vscode.window.showInformationMessage(`Saved ${pdf}`, "Open");
-        if (choice) await vscode.env.openExternal(vscode.Uri.file(pdf));
+        offer(vscode.window.showInformationMessage(`Saved ${pdf}`, "Open"), () => vscode.env.openExternal(vscode.Uri.file(pdf)));
       } catch (error) {
         vscode.window.showErrorMessage(`DIF: ${error.message}`);
       }
