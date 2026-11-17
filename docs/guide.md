@@ -23,8 +23,10 @@ pinned in the panel. DIF offers it when you edit a [cost setting](cost-settings.
 bill, or its cost moved with no decision on record, and stays quiet otherwise. Saying "record this" in chat always works.
 
 You never type a number. DIF fills in the [option not taken](alternatives.md) and what the block costs now, from the
-bill or a dated list price, and preselects the kind from the direction of the cost. The agent drafts the words from what
-you said, and after each reply code writes one line saying what's in the card and what's missing. Press **Record** and
+bill or a dated list price, and preselects the kind from the direction of the cost. You write the words, or paste them
+from a similar decision. Nothing runs until you ask: say something in the chat while the card is open and the agent
+drafts into the fields you haven't touched, and after each reply code writes one line saying what's in the card and
+what's missing. Press **Record** and
 code writes the file for you to commit. The agent never writes a file or a number. There's no version list: git holds
 the history, so the diff between commits shows what changed. A daily check compares each record with the bill:
 

@@ -119,10 +119,9 @@ test("a record with no reachable block is told apart", () => {
   assert.ok(!lens.isLost(decided));
 });
 
-test("the agent sees what's on record and which settings changed", () => {
-  const edits = [{ setting: "instance_class", term: "what rate", was: "\"db.t3.micro\"", now: "\"db.t3.small\"" }];
-  const text = lens.recordPrompt({ ...block, stack: "Landing page" }, "/h", decided, edits);
-  for (const part of ["Decide button", "On record: Accepted", "instance_class (what rate)", "db.t3.small", "Draft the decision now"]) assert.ok(text.includes(part), part);
+test("asked in chat with the card open, the agent sees what's on record and is told to draft", () => {
+  const text = lens.draftRequest(lens.firstMessage({ ...block, stack: "Landing page" }, "/h", "Keep it, we need it for launch.", decided));
+  for (const part of ["Landing page", "On record: Accepted", "Keep it, we need it for launch.", "Draft the decision now"]) assert.ok(text.includes(part), part);
 });
 
 test("a billed block gets a label that names its cost", () => {

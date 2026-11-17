@@ -538,8 +538,8 @@ async function openReview(talk, { edit = null, reconfirm = false } = {}) {
   await preview(talk);
 }
 
-// Decide drafts a new decision with the model, from the bill and the edit. Change and Reconfirm open the card on what's on record,
-// with no model call: the person changes what they want, or says it in the chat.
+// Decide, Change and Reconfirm open the card with no model call: code fills the figures, the person writes the words or
+// pastes them, and the chat drafts into the card only when they ask it to.
 async function recordAt(key, how = "Decide") {
   const talk = blockTalk(key);
   const block = resolve(key);
@@ -550,8 +550,7 @@ async function recordAt(key, how = "Decide") {
   const opening = openReview(talk, { edit: record.replaced(edits), reconfirm: how === "Reconfirm" });
   await showTalk(talk);
   await opening;
-  if (!talk.review || how !== "Decide" || recordFor(key)) return push();
-  await send(talk, "Decide", lens.recordPrompt(block, home(), recordFor(key), edits));
+  push();
 }
 
 async function reviewChange(talk, message) {

@@ -167,15 +167,6 @@ function whyPrompt(block, home, record) {
   return `${pressed(blockTarget(block))}\n${context(block, home, record)}\n\n${WHY}`;
 }
 
-function editsSaid(edits) {
-  if (!edits || !edits.length) return [];
-  return ["Cost settings edited since the last commit:", ...edits.map((e) => `- ${e.setting} (${e.term}): ${e.was || "not set"} to ${e.now || "not set"}`)];
-}
-
-function recordPrompt(block, home, record, edits) {
-  return [pressed(blockTarget(block, "Decide")), context(block, home, record), ...editsSaid(edits), "", DRAFT].join("\n");
-}
-
 function whyEventPrompt(target) {
   const list = target.addresses.map((a) => `- ${a}`).join("\n");
   return `${pressed(eventTarget(target))}\nThese blocks in ${target.stack} all stopped billing on ${target.last_day}, and nothing is on record for them:\n${list}\n`
@@ -235,6 +226,6 @@ function costPrompt(question, where, figures) {
 }
 
 module.exports = {
-  blockKey, costPrompt, blockTarget, decisionHover, decisionLabel, draftRequest, editsHover, eventTarget, findBlocks, firstMessage, hoverActions, isLost, marker, money, recordPrompt, seed, signed,
+  blockKey, costPrompt, blockTarget, decisionHover, decisionLabel, draftRequest, editsHover, eventTarget, findBlocks, firstMessage, hoverActions, isLost, marker, money, seed, signed,
   slashCommand, targetLabel, terms, title, whyEventPrompt, whyPrompt,
 };
