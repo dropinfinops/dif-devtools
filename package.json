@@ -2,7 +2,7 @@
   "name": "dif-devtools",
   "displayName": "DIF DevTools",
   "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
-  "version": "0.7.7",
+  "version": "0.7.8",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -180,26 +180,31 @@
       "properties": {
         "dif.home": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "description": "Where DIF keeps its working files. Empty means DIF_HOME, then ~/.dif."
         },
         "dif.python": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "description": "The Python to run DIF with. Empty means the Python the Mac package carries, then python3."
         },
         "dif.reportBuilder": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "description": "Report Builder's report.py, for Your Cloud Spend. Empty means the copy carried in the extension, then dif-report-builder beside the engine named in config.json."
         },
         "dif.agentPath": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "description": "The coding agent to chat through. Empty means Claude Code, found automatically."
         },
         "dif.chatModel": {
           "type": "string",
+          "scope": "machine",
           "default": "haiku",
           "description": "The model for chat. A smaller model answers faster."
         }

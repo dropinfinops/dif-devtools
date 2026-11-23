@@ -55,3 +55,11 @@ test("figures from the page are cleaned to short single lines, and junk is dropp
   assert.ok(prompt.includes("- Long: " + "9".repeat(160) + "\n") || prompt.endsWith("- Long: " + "9".repeat(160)), "a value is cut to 160 characters");
   assert.ok(lens.costPrompt("Q?", "", null).includes("The page sent no numbers with this question."));
 });
+
+// A repo's .vscode/settings.json must never choose what DIF runs, where it reads from, or what it passes to the agent:
+// these settings are read from the person's own user settings only ("machine" scope), never from a workspace.
+test("every DIF setting is the person's own, never a workspace's", () => {
+  const settings = manifest.contributes.configuration.properties;
+  for (const [key, spec] of Object.entries(settings)) assert.strictEqual(spec.scope, "machine", `${key} must be machine-scoped`);
+  for (const key of ["dif.home", "dif.python", "dif.reportBuilder", "dif.agentPath", "dif.chatModel"]) assert.ok(settings[key], `${key} is declared`);
+});
