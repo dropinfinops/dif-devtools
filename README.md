@@ -26,7 +26,8 @@ Python and DuckDB come inside. Chat needs Claude Code, and is optional.
 **Later:** the DIF panel is in the right sidebar (⌥⌘B, or Ctrl+Alt+B). A new export: **DIF: Connect Your Clouds**. Something
 wrong: **DIF: Check Setup**.
 
-**Read-only.** Your bills stay on your machine. DIF never changes a cloud and sends nothing anywhere.
+**Read-only.** Your bills stay on your machine. DIF is designed around least privilege and read-only approaches to deliver
+the context you need.
 
 More in [the guide](docs/guide.md): each cloud's export and the access it needs, setting up an Azure export, what to do when
 something's wrong, known issues, and how it works.
