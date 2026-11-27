@@ -2,11 +2,16 @@
 
 const RESOURCE = /^[ \t]*resource\s+"([^"]+)"\s+"([^"]+)"/;
 
+// Half up from the decimal the float stands for, as the report and the chat do: 1.035 is stored as 1.03499..., and is $1.04.
+function halfUp(size, places) {
+  return (Math.round(+(size.toFixed(9) + "e" + places)) / 10 ** places).toFixed(places);
+}
+
 function money(value) {
   const size = Math.abs(value || 0);
   const sign = value < 0 ? "-" : "";
   if (size >= 1000) return `${sign}$${Math.round(size).toLocaleString("en-US")}`;
-  if (size >= 0.01 || size === 0) return `${sign}$${size.toFixed(2)}`;
+  if (size >= 0.01 || size === 0) return `${sign}$${halfUp(size, 2)}`;
   return `${sign}$${size.toFixed(4)}`;
 }
 

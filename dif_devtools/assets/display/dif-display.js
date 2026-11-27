@@ -10,15 +10,17 @@ var SYM='$',SYMS={USD:'$',CAD:'CA$',EUR:'€',GBP:'£',AUD:'A$'};
 /* The currency symbol for every format below. Unknown codes are written out: "SEK 12.00". */
 function currency(code){SYM=SYMS[code]||(code?code+' ':'$');return SYM;}
 
+/* Half up from the decimal the float stands for: (1.035).toFixed(2) is "1.03", since 1.035 is stored as 1.03499... */
+function fx(a,d){return (Math.round(+(a.toFixed(9)+'e'+d))/Math.pow(10,d)).toFixed(d);}
 function money(v,o){o=o||{};var a=Math.abs(+v||0),s=v<0?'−':'';
-  if(a>=1e6)return s+SYM+(a/1e6).toFixed(a>=1e7?1:2)+'M';
+  if(a>=1e6)return s+SYM+fx(a/1e6,a>=1e7?1:2)+'M';
   if(a>=1000)return s+SYM+Math.round(a).toLocaleString('en-US');
-  if(a>=0.01||a===0)return s+SYM+a.toFixed(2);
+  if(a>=0.01||a===0)return s+SYM+fx(a,2);
   if(!o.exact)return '<'+SYM+'0.01';
   var d=Math.min(12,1-Math.floor(Math.log10(a)));return s+SYM+a.toFixed(d).replace(/0+$/,'');}
 function signed(v){if(Math.abs(v)<0.005)return 'flat';return (v>0?'+':'−')+money(Math.abs(v));}
 function pct(now,before){if(!before)return now?'new':'—';var p=(now-before)/Math.abs(before)*100,a=Math.abs(p);
-  if(a<0.5)return 'flat';return (p>0?'+':'−')+(a>=10?Math.round(a):a.toFixed(1))+'%';}
+  if(a<0.5)return 'flat';return (p>0?'+':'−')+(a>=10?Math.round(a):fx(a,1))+'%';}
 function axisMoney(v){if(v===0)return SYM+'0';if(v>=1e6)return SYM+(+(v/1e6).toFixed(1))+'M';if(v>=1000)return SYM+(+(v/1000).toFixed(1))+'K';
   if(v>=1)return SYM+(+v.toFixed(1));return SYM+(+v.toPrecision(2));}
 function axisPct(v){return Math.round(v)+'%';}

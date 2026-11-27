@@ -23,8 +23,9 @@ def symbol(currency: Optional[str]) -> str:
 
 
 def fixed(value: float, places: int) -> str:
-    """JavaScript's toFixed: rounds the exact value, and a tie goes up."""
-    return format(Decimal(value).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP), "f")
+    """Half up from the decimal the float stands for (9 places), as dif-display.js's fx: 1.035 is stored as 1.03499...,
+    and reads $1.04, not the $1.03 rounding its binary value gives."""
+    return format(Decimal(repr(round(value, 9))).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP), "f")
 
 
 def _number(value: Optional[float]) -> float:

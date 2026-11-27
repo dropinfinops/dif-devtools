@@ -36,6 +36,8 @@ test("a billable block with no line says so", () => {
 test("small amounts stay readable", () => {
   assert.strictEqual(lens.money(0.0043), "$0.0043");
   assert.strictEqual(lens.money(0), "$0.00");
+  assert.strictEqual(lens.money(1.035), "$1.04");   // stored as 1.03499...: half up from the decimal, as the report does
+  assert.strictEqual(lens.money(0.045 * 23), "$1.04");
   assert.strictEqual(lens.money(1234.5), "$1,235");
   assert.strictEqual(lens.signed(-2), "-$2.00");
 });

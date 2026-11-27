@@ -5,7 +5,7 @@
   {"fn": "money", "args": [1000.5], "want": "$1,001"},
   {"fn": "money", "args": [3.6312], "want": "$3.63"},
   {"fn": "money", "args": [0.125], "want": "$0.13"},
-  {"fn": "money", "args": [2.675], "want": "$2.67"},
+  {"fn": "money", "args": [2.675], "want": "$2.68"},
   {"fn": "money", "args": [0], "want": "$0.00"},
   {"fn": "money", "args": [null], "want": "$0.00"},
   {"fn": "money", "args": [0.0039], "want": "<$0.01"},
@@ -26,5 +26,9 @@
   {"fn": "pct", "args": [3.63, 3.64], "want": "flat"},
   {"fn": "pct", "args": [0.02, 0], "want": "new"},
   {"fn": "pct", "args": [0, 0], "want": "—"},
-  {"fn": "pct", "args": [1.0, 2.0], "want": "−50%"}
+  {"fn": "pct", "args": [1.0, 2.0], "want": "−50%"},
+  {"fn": "money", "args": [1.035], "want": "$1.04"},
+  {"fn": "money", "args": [1.155], "want": "$1.16"},
+  {"fn": "money", "args": [0.7982], "want": "$0.80"},
+  {"fn": "pct", "args": [102.35, 100], "want": "+2.4%"}
 ]
