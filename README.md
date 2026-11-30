@@ -15,19 +15,20 @@ built on your own machine from your own bills.
 You need VS Code 1.106 or later, your cloud CLIs signed in (`aws`, `az`, `gcloud`), and read access to a billing export.
 Python and DuckDB come inside. Chat needs Claude Code, and is optional.
 
-| Connect | Check setup |
+| Connect | The DIF panel |
 |---|---|
-| ![Connect](docs/images/connect.png) | ![Check setup](docs/images/check-setup.png) |
+| ![Connect](docs/images/connect.png) | ![The DIF panel](docs/images/panel.png) |
 
-| Decision Tracking | The DIF panel |
-|---|---|
-| ![Decision Tracking](docs/images/decision-tracking.png) | ![The DIF panel](docs/images/panel.png) |
+![Decision Tracking](docs/images/decision-tracking.png)
 
 **Later:** the DIF panel is in the right sidebar (⌥⌘B, or Ctrl+Alt+B). A new export: **DIF: Connect Your Clouds**. Something
 wrong: **DIF: Check Setup**.
 
 **Read-only.** Your bills stay on your machine. DIF is designed around least privilege and read-only approaches to deliver
 the context you need.
+
+Step by step, with what to check at each step: [the Docs](https://dropinfinops.com/resources/install-devtools/). The
+pictures here are made-up sample bills.
 
 More in [the guide](docs/guide.md): each cloud's export and the access it needs, setting up an Azure export, what to do when
 something's wrong, known issues, and how it works.
