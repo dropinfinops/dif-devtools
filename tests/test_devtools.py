@@ -526,6 +526,44 @@ class Decisions(unittest.TestCase):
         with open(file) as fh:
             self.assertIn("file: stack/main.tf", fh.read())
 
+    def _link(self, target, link):
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("this system can't make links")
+
+    def test_a_record_that_is_a_link_is_never_read_or_written(self):
+        # Security audit 2, E4: a repo could commit decisions/<block>.md as a link to ~/.bashrc and have Record overwrite it.
+        outside = os.path.join(self.tmp.name, "outside.txt")
+        with open(outside, "w") as fh:
+            fh.write("someone else's file\n")
+        os.makedirs(self.folder)
+        self._link(outside, os.path.join(self.folder, decisions.file_name(self.DB)))
+        with self.assertRaises(SystemExit):
+            decisions.draft(self.folder, "saved", "Resize db", "Too big.", self.DB)
+        with self.assertRaises(SystemExit):
+            self.decide(reviewed="anything")
+        with self.assertRaises(SystemExit):
+            self.add()
+        with open(outside) as fh:
+            self.assertEqual(fh.read(), "someone else's file\n")
+        self.assertEqual(decisions.load_all(config.load()), [])
+
+    def test_a_linked_decisions_folder_is_refused(self):
+        elsewhere = os.path.join(self.tmp.name, "elsewhere")
+        os.makedirs(elsewhere)
+        self._link(elsewhere, self.folder)
+        with self.assertRaises(SystemExit):
+            self.decide()
+        self.assertEqual(os.listdir(elsewhere), [])
+        with open(os.path.join(elsewhere, decisions.file_name(self.DB)), "w") as fh:
+            fh.write("---\nkind: saved\nwhat: planted\nblock: aws_db_instance.db\ndate: 2026-10-01\n---\n\nx\n")
+        self.assertEqual(decisions.load_all(config.load()), [])
+
+    def test_a_real_record_beside_a_linked_one_still_reads(self):
+        self.add()
+        self.assertEqual([r["what"] for r in decisions.load_all(config.load())], ["Resize db"])
+
     def test_one_file_per_block_named_after_it(self):
         self.assertEqual(decisions.file_name("aws_kms_key.k"), "aws_kms_key-k.md")
         self.assertEqual(decisions.file_name('module.a["x"].b[0].aws_kms_key.k'), "module-a-b-aws_kms_key-k.md")

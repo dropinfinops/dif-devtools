@@ -88,10 +88,31 @@ def render(record: Dict[str, Any], why: str) -> str:
     return "\n".join(lines)
 
 
+def real_record(folder: str, target: str) -> bool:
+    """A record is a real file in its stack's own decisions/: not a link, not under a linked folder, and inside the stack once
+    every link on the way is resolved. So a repo can't point DIF's read or write at a file outside it (security audit 2, E4)."""
+    if os.path.islink(folder) or os.path.islink(target):
+        return False
+    root = os.path.realpath(os.path.dirname(os.path.abspath(folder)))
+    return os.path.realpath(target).startswith(root + os.sep)
+
+
+def _refuse_link(folder: str, target: str) -> None:
+    if not real_record(folder, target):
+        raise SystemExit(f"{target} is a link, or leads outside its repo. DIF reads and writes a decision only as a real file in "
+                         "the stack's own decisions/ folder.")
+
+
 def write(folder: str, record: Dict[str, Any], why: str) -> str:
-    os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, file_name(record.get("block") or ""))
-    with open(target, "w", encoding="utf-8") as fh:
+    _refuse_link(folder, target)
+    os.makedirs(folder, exist_ok=True)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if nofollow:   # the file itself is never followed, even if it became a link after the check
+        fh = os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o666), "w", encoding="utf-8")
+    else:          # Windows has no O_NOFOLLOW: the check above is the guard
+        fh = open(target, "w", encoding="utf-8")
+    with fh:
         fh.write(render(record, why))
     return target
 
@@ -167,6 +188,7 @@ def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "
         except ValueError:
             raise SystemExit("Review date must look like 2027-01-31.")
     target = os.path.join(folder, file_name(block))
+    _refuse_link(folder, target)
     before = ""
     if os.path.exists(target):
         with open(target, encoding="utf-8") as fh:
@@ -241,6 +263,8 @@ def load_all(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
             continue
         seen.add(real)
         for file in sorted(glob.glob(os.path.join(stack["root"], "decisions", "*.md"))):
+            if not real_record(os.path.join(stack["root"], "decisions"), file):
+                continue   # a link, or a file outside the repo: never read into a report
             with open(file, encoding="utf-8") as fh:
                 parsed = parse(fh.read())
             if parsed:
