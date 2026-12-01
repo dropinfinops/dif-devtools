@@ -14,11 +14,11 @@ test("finds every resource block and its line", () => {
 });
 
 test("a billed block says what it cost, what changed and who owns it", () => {
-  assert.strictEqual(lens.title(block), "DIF: $18.40 billed, last 30 days · 1 line · +$2.00 on the 30 before · platform");
+  assert.strictEqual(lens.title(block), "dif: $18.40 billed, last 30 days · 1 line · +$2.00 on the 30 before · platform");
 });
 
 test("a block DIF doesn't know is new", () => {
-  assert.strictEqual(lens.title(undefined), "DIF: new block, not on the bill yet");
+  assert.strictEqual(lens.title(undefined), "dif: new block, not on the bill yet");
 });
 
 test("configuration blocks stay silent", () => {
@@ -30,7 +30,7 @@ test("a configuration block says it doesn't bill by itself", () => {
 });
 
 test("a billable block with no line says so", () => {
-  assert.strictEqual(lens.title({ status: "no_bill_line" }), "DIF: no bill line in the last 30 days");
+  assert.strictEqual(lens.title({ status: "no_bill_line" }), "dif: no bill line in the last 30 days");
 });
 
 test("small amounts stay readable", () => {

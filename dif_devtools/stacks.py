@@ -61,9 +61,9 @@ def stack_of(folder: str, names: List[str]) -> Tuple[Optional[Dict[str, Any]], O
             return stack, None
         if kind == "local":
             return {"name": name, "root": folder, "state": settings.get("path", "terraform.tfstate")}, None
-        return None, f"{folder}: its state is in a {kind} backend, which DIF can't read yet (it reads local and S3 state)."
+        return None, f"{folder}: its state is in a {kind} backend, which dif can't read yet (it reads local and S3 state)."
     if CLOUD.search(text) and re.search(r"\bterraform\s*\{[^}]*\bcloud\s*\{", text, re.S):
-        return None, f"{folder}: its state is in HCP Terraform, which DIF can't read yet (it reads local and S3 state)."
+        return None, f"{folder}: its state is in HCP Terraform, which dif can't read yet (it reads local and S3 state)."
     for state in STATE_FILES:
         if state in names:
             return {"name": name, "root": folder, "state": state}, None

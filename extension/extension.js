@@ -139,7 +139,7 @@ function streamScript(script, args, onLine) {
 
 function runEngine(args) {
   const script = engineScript();
-  if (!script) return Promise.reject(new Error("DIF couldn't find dif-engine. Reinstall DIF DevTools, which carries it."));
+  if (!script) return Promise.reject(new Error("dif couldn't find dif-engine. Reinstall dif DevTools, which carries it."));
   return runScript(script, args);
 }
 
@@ -172,7 +172,7 @@ function billsHeld() {
 
 function runBuilder(args) {
   const script = reportBuilder();
-  if (!script) return Promise.reject(new Error("DIF couldn't find Report Builder. Set dif.reportBuilder to its report.py."));
+  if (!script) return Promise.reject(new Error("dif couldn't find Report Builder. Set dif.reportBuilder to its report.py."));
   return runScript(script, args);
 }
 
@@ -188,7 +188,7 @@ function readHome(name) {
   try {
     return JSON.parse(fs.readFileSync(path.join(home(), name), "utf8"));
   } catch (error) {
-    if (error.code !== "ENOENT") vscode.window.showWarningMessage(`DIF couldn't read ${name}: ${error.message}`);
+    if (error.code !== "ENOENT") vscode.window.showWarningMessage(`dif couldn't read ${name}: ${error.message}`);
     return null;
   }
 }
@@ -212,9 +212,9 @@ function loadBlocks() {
 function showStatus() {
   if (!statusItem) return;
   const none = checked.status ? checked.status.none : 0;
-  statusItem.text = none ? `$(circle-filled) DIF · ${none} ${none === 1 ? "move" : "moves"}, no decision` : "DIF";
+  statusItem.text = none ? `$(circle-filled) dif · ${none} ${none === 1 ? "move" : "moves"}, no decision` : "dif";
   statusItem.color = none ? CORAL : undefined;
-  statusItem.tooltip = asOf ? `Bill through ${asOf}. Open Decision Tracking.` : "No bill yet. Run DIF: Update From the Bill.";
+  statusItem.tooltip = asOf ? `Bill through ${asOf}. Open Decision Tracking.` : "No bill yet. Run dif: Update From the Bill.";
 }
 
 // The report row for a block, so Report in the editor opens the page at it.
@@ -296,16 +296,16 @@ const codeLenses = {
     for (const { found, key, block, decision } of blocksIn(document)) {
       const range = new vscode.Range(found.line, 0, found.line, 0);
       const said = checked.lens[key];
-      const why = new vscode.CodeLens(range, { title: "Why?", command: "dif.whyAt", arguments: [key], tooltip: "Ask why, in the DIF panel" });
+      const why = new vscode.CodeLens(range, { title: "Why?", command: "dif.whyAt", arguments: [key], tooltip: "Ask why, in the dif panel" });
       const decide = new vscode.CodeLens(range, { title: "Decide", command: "dif.recordAt", arguments: [key], tooltip: "Record a decision on this block" });
       // A decided block says what the decision did; a block that moved with nothing on record says so. Both come from the daily check.
       if (said && decision) {
-        out.push(new vscode.CodeLens(range, { title: `DIF · ${said}`, command: "dif.whyAt", arguments: [key] }), why,
+        out.push(new vscode.CodeLens(range, { title: `dif · ${said}`, command: "dif.whyAt", arguments: [key] }), why,
           new vscode.CodeLens(range, { title: "Decision Tracking", command: "dif.openReport", arguments: [rowFor(key)] }));
         continue;
       }
       if (said) {
-        out.push(new vscode.CodeLens(range, { title: `DIF · ${said}`, command: "dif.whyAt", arguments: [key] }), decide, why);
+        out.push(new vscode.CodeLens(range, { title: `dif · ${said}`, command: "dif.whyAt", arguments: [key] }), decide, why);
         continue;
       }
       const label = lens.title(block);
@@ -518,7 +518,7 @@ async function openReview(talk, { edit = null, reconfirm = false } = {}) {
   if (talk.review) return;
   const block = resolve(talk.key);
   if (!stackOf(block.file)) {
-    talk.messages.push({ role: "dif", text: "This file isn't in a stack DIF knows, so a decision here wouldn't be checked against the bill. Add its folder to `stacks` in `~/.dif/config.json`." });
+    talk.messages.push({ role: "dif", text: "This file isn't in a stack dif knows, so a decision here wouldn't be checked against the bill. Add its folder to `stacks` in `~/.dif/config.json`." });
     return;
   }
   reviews += 1;
@@ -564,7 +564,7 @@ async function reviewChange(talk, message) {
 
 // The file is written; the rest is only keeping the editor and the report in step with it.
 async function refreshDecisions() {
-  await run(["check"]).catch((error) => vscode.window.showWarningMessage(`DIF couldn't check decisions: ${error.message}`));
+  await run(["check"]).catch((error) => vscode.window.showWarningMessage(`dif couldn't check decisions: ${error.message}`));
   loadBlocks();
   await run(["report"]).catch(() => {});
 }
@@ -657,7 +657,7 @@ function reportHtml() {
   try {
     return fs.readFileSync(path.join(home(), "report.html"), "utf8");
   } catch {
-    return "<!doctype html><body style='font-family:sans-serif;padding:24px'>No report yet. Run DIF: Update From the Bill.</body>";
+    return "<!doctype html><body style='font-family:sans-serif;padding:24px'>No report yet. Run dif: Update From the Bill.</body>";
   }
 }
 
@@ -713,10 +713,10 @@ function costHtml() {
   if (fs.existsSync(file)) return fs.readFileSync(file, "utf8");
   const pulls = ((readHome("pulls.json") || {}).bills || []);
   const waiting = pulls.filter((b) => !b.has_files).map((b) => `<li><b>${escapeHtml(b.name)}</b>: ${escapeHtml(b.error || b.note || "no files yet")}</li>`).join("");
-  const why = !reportBuilder() ? "DIF couldn't find Report Builder. Reinstall DIF DevTools, which carries it."
-    : !costReady() ? "No bills connected yet. Run <b>DIF: Connect Your Clouds</b> from the Command Palette, or type <code>/connect</code> in the DIF panel."
+  const why = !reportBuilder() ? "dif couldn't find Report Builder. Reinstall dif DevTools, which carries it."
+    : !costReady() ? "No bills connected yet. Run <b>dif: Connect Your Clouds</b> from the Command Palette, or type <code>/connect</code> in the dif panel."
     : pulls.length && !pulls.some((b) => b.has_files) ? `No bill has arrived yet.<ul>${waiting}</ul>The next Update reads each one once its cloud delivers it.`
-    : "Your Cloud Spend isn't built yet. Press Update in the DIF panel.";
+    : "Your Cloud Spend isn't built yet. Press Update in the dif panel.";
   return `<!doctype html><body style='font-family:sans-serif;padding:24px;color:#1f2430;line-height:1.5'>${why}</body>`;
 }
 
@@ -789,7 +789,7 @@ async function find() {
   postConnect({ type: "finding", folders: folders.map((f) => path.basename(f)) });
   const failed = (cloud) => (error) => ({ bills: [], notes: [{ cloud, text: error.message }], stacks: [] });
   const [bills, stacksFound] = await Promise.all([
-    runEngine(["discover"]).then(JSON.parse).catch(failed("DIF")),
+    runEngine(["discover"]).then(JSON.parse).catch(failed("dif")),
     folders.length ? run(["find-stacks", ...folders]).then(JSON.parse).catch(failed("Terraform")) : Promise.resolve({ stacks: [], notes: [] }),
   ]);
   const have = new Set(((readHome("config.json") || {}).bills || []).map(sourceKey));
@@ -802,14 +802,14 @@ async function find() {
 async function checkRows() {
   const pkg = JSON.parse(fs.readFileSync(path.join(extensionPath, "package.json"), "utf8"));
   const runtime = carried(...CARRIED_PYTHON) ? "carried in the extension" : "from this machine";
-  const rows = [{ area: "Runs on", name: "DIF DevTools", ok: true, text: `${pkg.version}, Python and DuckDB ${runtime}` }];
+  const rows = [{ area: "Runs on", name: "dif DevTools", ok: true, text: `${pkg.version}, Python and DuckDB ${runtime}` }];
   const agent = findAgent();
   rows.push({ area: "Runs on", name: "Coding agent for chat", ok: Boolean(agent), text: agent || "missing",
     fix: agent ? "" : "Install Claude Code from the Extensions view. Everything except chat works without it." });
   try {
     return rows.concat(JSON.parse(await run(["doctor", "--json"])));
   } catch (error) {
-    return rows.concat([{ area: "Runs on", name: "devtools.py", ok: false, text: error.message, fix: "Reinstall DIF DevTools." }]);
+    return rows.concat([{ area: "Runs on", name: "devtools.py", ok: false, text: error.message, fix: "Reinstall dif DevTools." }]);
   }
 }
 
@@ -863,7 +863,7 @@ function openConnect(mode = "connect") {
     else find();
     return connectPanel;
   }
-  connectPanel = vscode.window.createWebviewPanel(CONNECT_PANEL, "DIF: Connect", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  connectPanel = vscode.window.createWebviewPanel(CONNECT_PANEL, "dif: Connect", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
   connectPanel.iconPath = vscode.Uri.file(path.join(extensionPath, "media", "icon.png"));
   connectPanel.webview.html = connectPage(crypto.randomBytes(16).toString("hex"));
   connectPanel.webview.onDidReceiveMessage((message) => {
@@ -899,7 +899,7 @@ function loadCostSettings() {
   try {
     costSettings = JSON.parse(fs.readFileSync(path.join(extensionPath, "dif_devtools", "assets", "cost_settings.json"), "utf8"));
   } catch (error) {
-    vscode.window.showWarningMessage(`DIF couldn't read its cost settings: ${error.message}`);
+    vscode.window.showWarningMessage(`dif couldn't read its cost settings: ${error.message}`);
   }
 }
 
@@ -913,7 +913,7 @@ function activate(context) {
   statusItem.show();
   const mark = (color, background) => ({
     isWholeLine: true, backgroundColor: background, overviewRulerColor: color, overviewRulerLane: vscode.OverviewRulerLane.Right,
-    gutterIconPath: path.join(extensionPath, "media", "gutter.png"), gutterIconSize: "contain", after: { margin: "0 0 0 2.5em", color, fontWeight: "600" },
+    gutterIconPath: path.join(extensionPath, "media", "dif-icon-small.svg"), gutterIconSize: "contain", after: { margin: "0 0 0 2.5em", color, fontWeight: "600" },
   });
   billedMark = vscode.window.createTextEditorDecorationType(mark(CORAL, "rgba(224,122,95,0.09)"));
   newMark = vscode.window.createTextEditorDecorationType(mark(GREY, "rgba(140,142,151,0.07)"));
@@ -946,33 +946,33 @@ function activate(context) {
     register("dif.openDecision", openDecision),
     // One Update: the decisions side first, then the cost report when Report Builder is set up here. Each reads the bills it pulls.
     // Its messages aren't awaited: the progress would stay open until someone clicked one.
-    register("dif.update", () => withProgress("DIF: pulling the bills and rebuilding", async (progress) => {
+    register("dif.update", () => withProgress("dif: pulling the bills and rebuilding", async (progress) => {
       try {
         if (!connected().bills) {
-          offer(vscode.window.showInformationMessage("DIF has no bills connected yet.", "Connect"), () => openConnect());
+          offer(vscode.window.showInformationMessage("dif has no bills connected yet.", "Connect"), () => openConnect());
           return;
         }
         const held = await updateAll((line) => progress.report({ message: line.slice(0, 80) }));
         const left = held ? leftOut(readHome("blocks.json"), (readHome("config.json") || {}).stacks, (p) => path.resolve(p)) : [];
         if (left.length) {
           const text = left.map((s) => `${s.name} is left out. ${s.why}`).join(" ");
-          offer(vscode.window.showWarningMessage(`DIF is up to date. ${text}`, "Connect"), () => openConnect());
-        } else if (held) vscode.window.showInformationMessage("DIF is up to date.");
-        else offer(vscode.window.showInformationMessage("DIF: no bill has arrived yet.", "Check setup"), () => openConnect("check"));
+          offer(vscode.window.showWarningMessage(`dif is up to date. ${text}`, "Connect"), () => openConnect());
+        } else if (held) vscode.window.showInformationMessage("dif is up to date.");
+        else offer(vscode.window.showInformationMessage("dif: no bill has arrived yet.", "Check setup"), () => openConnect("check"));
       } catch (error) {
-        offer(vscode.window.showErrorMessage(`DIF update failed: ${error.message}`, "Check setup"), () => openConnect("check"));
+        offer(vscode.window.showErrorMessage(`dif update failed: ${error.message}`, "Check setup"), () => openConnect("check"));
       }
     })),
     register("dif.connect", () => openConnect()),
     register("dif.checkSetup", () => openConnect("check")),
     register("dif.openCostReport", openCostReport),
-    register("dif.exportCostPdf", () => withProgress("DIF: writing Your Cloud Spend as a PDF", async () => {
+    register("dif.exportCostPdf", () => withProgress("dif: writing Your Cloud Spend as a PDF", async () => {
       try {
         const out = await runBuilder(["pdf"]);
         const pdf = out.trim().split("\n").pop().replace("wrote ", "");
         offer(vscode.window.showInformationMessage(`Saved ${pdf}`, "Open"), () => vscode.env.openExternal(vscode.Uri.file(pdf)));
       } catch (error) {
-        vscode.window.showErrorMessage(`DIF: ${error.message}`);
+        vscode.window.showErrorMessage(`dif: ${error.message}`);
       }
     })),
     register("dif.openCostInBrowser", () => vscode.env.openExternal(vscode.Uri.file(path.join(home(), "report", "report.html")))),
@@ -980,13 +980,13 @@ function activate(context) {
       await showTalk(costTalk());
       if (side) side.webview.postMessage({ type: "focus" });
     }),
-    register("dif.exportPdf", () => withProgress("DIF: writing the PDF", async () => {
+    register("dif.exportPdf", () => withProgress("dif: writing the PDF", async () => {
       try {
         const out = await run(["report", "--pdf"]);
         const pdf = out.trim().split("\n").pop().replace("wrote ", "");
         offer(vscode.window.showInformationMessage(`Saved ${pdf}`, "Open"), () => vscode.env.openExternal(vscode.Uri.file(pdf)));
       } catch (error) {
-        vscode.window.showErrorMessage(`DIF: ${error.message}`);
+        vscode.window.showErrorMessage(`dif: ${error.message}`);
       }
     })),
     register("dif.openInBrowser", () => vscode.env.openExternal(vscode.Uri.file(path.join(home(), "report.html")))),

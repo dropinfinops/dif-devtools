@@ -2,8 +2,8 @@
 
 **cost = what exists × how much × what rate × how long**
 
-Every bill line is those four terms. This page says which Terraform setting moves which term, so DIF can tell a cost edit from any other
-edit. An edited cost setting is one of the two things that make DIF offer to record a decision. The other is a block at 1% of the bill or more.
+Every bill line is those four terms. This page says which Terraform setting moves which term, so dif can tell a cost edit from any other
+edit. An edited cost setting is one of the two things that make dif offer to record a decision. The other is a block at 1% of the bill or more.
 AWS first, for the types on our real stacks, the Lap 1 webapp and the most common compute and storage. The table the code reads is
 `dif_devtools/assets/cost_settings.json`, and a test keeps it matching this page.
 

@@ -1,11 +1,11 @@
 # The option not taken
 
-Every decision is a fork: what the bill says now, against the option not taken. Nobody types the second number. DIF works
+Every decision is a fork: what the bill says now, against the option not taken. Nobody types the second number. dif works
 it out, in this order:
 
 1. **The setting your edit replaced.** Change `type = "gp2"` to `"gp3"` and the option not taken is gp2, at what the bill
    shows for it now. That's from the bill, so it isn't an estimate.
-2. **The other option DIF showed at the block.** Hover on a block and DIF shows its other option, priced at your own
+2. **The other option dif showed at the block.** Hover on a block and dif shows its other option, priced at your own
    usage: "Same usage on Claude Sonnet 4.5: ~$1.57 a month, against $0.52 on Claude Haiku 4.5." Decide there and that's
    the option not taken. It's a list price, so it's always marked `~` as an estimate.
 3. **Saved:** the bill before the decision.
@@ -13,7 +13,7 @@ it out, in this order:
 
 ## Same usage, the other price
 
-DIF reprices each of the block's bill lines by the ratio of the two list prices. A line costing $1.10 at a list price of
+dif reprices each of the block's bill lines by the ratio of the two list prices. A line costing $1.10 at a list price of
 $1.10 that would list at $3.30 on the other option becomes $3.30. Two things follow:
 
 - **Your own discount carries over.** If you pay half of list, the other option is priced at half of its list too.
@@ -23,7 +23,7 @@ $1.10 that would list at $3.30 on the other option becomes $3.30. Two things fol
 A line with no counterpart costs the same either way, unless the other option includes it for free. A price the list
 doesn't hold, or holds twice, leaves the option unpriced rather than guessed.
 
-## Which swaps DIF knows
+## Which swaps dif knows
 
 The table the code reads is `dif_devtools/assets/alternatives.json`. AWS only for now.
 

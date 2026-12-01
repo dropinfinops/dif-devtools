@@ -60,7 +60,7 @@ def folder_for(file: str) -> str:
         if os.path.abspath(file).startswith(root + os.sep) and len(root) > len(best):
             best = root
     if not best:
-        raise SystemExit(f"{file} isn't in a stack DIF knows. Add its folder to stacks in config.json.")
+        raise SystemExit(f"{file} isn't in a stack dif knows. Add its folder to stacks in config.json.")
     return os.path.join(best, "decisions")
 
 
@@ -99,7 +99,7 @@ def real_record(folder: str, target: str) -> bool:
 
 def _refuse_link(folder: str, target: str) -> None:
     if not real_record(folder, target):
-        raise SystemExit(f"{target} is a link, or leads outside its repo. DIF reads and writes a decision only as a real file in "
+        raise SystemExit(f"{target} is a link, or leads outside its repo. dif reads and writes a decision only as a real file in "
                          "the stack's own decisions/ folder.")
 
 
@@ -200,7 +200,7 @@ def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "
     found = find_block(block, file)
     fork = fork_for(found, prices.cached(found) if found else None, edit)
     if kind == "avoided" and not (kept and old.get("rejected_monthly") is not None) and not fork["priced"]:
-        raise SystemExit("DIF can't price another option for this block yet, so it can't be Avoided. Pick Saved or Accepted.")
+        raise SystemExit("dif can't price another option for this block yet, so it can't be Avoided. Pick Saved or Accepted.")
     today = date.today()
     # Relative, because this file goes in the repo and a local path means nothing to anyone else; with forward slashes,
     # so a record made on Windows reads the same on a teammate's Mac or Linux.

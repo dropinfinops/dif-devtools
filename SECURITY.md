@@ -1,6 +1,6 @@
 # Security
 
-Found a security problem in DIF DevTools? Please tell us privately, not in a public issue:
+Found a security problem in dif DevTools? Please tell us privately, not in a public issue:
 
 - on GitHub, this repository's **Security** tab, then **Report a vulnerability**; or
 - by email, **hello@dropinfinops.com**.

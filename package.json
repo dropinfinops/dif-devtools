@@ -1,6 +1,6 @@
 {
   "name": "dif-devtools",
-  "displayName": "DIF DevTools",
+  "displayName": "dif DevTools",
   "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
   "version": "0.7.8",
   "publisher": "dropinfinops",
@@ -26,73 +26,73 @@
     "commands": [
       {
         "command": "dif.openReport",
-        "title": "DIF: Open Decision Tracking",
+        "title": "dif: Open Decision Tracking",
         "icon": "$(checklist)"
       },
       {
         "command": "dif.openCostReport",
-        "title": "DIF: Open Your Cloud Spend",
+        "title": "dif: Open Your Cloud Spend",
         "icon": "$(graph)"
       },
       {
         "command": "dif.exportCostPdf",
-        "title": "DIF: Export Your Cloud Spend as PDF",
+        "title": "dif: Export Your Cloud Spend as PDF",
         "icon": "$(file-pdf)"
       },
       {
         "command": "dif.openCostInBrowser",
-        "title": "DIF: Open Your Cloud Spend in Browser",
+        "title": "dif: Open Your Cloud Spend in Browser",
         "icon": "$(link-external)"
       },
       {
         "command": "dif.askCost",
-        "title": "DIF: Ask About Your Cloud Spend",
+        "title": "dif: Ask About Your Cloud Spend",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "dif.update",
-        "title": "DIF: Update From the Bill",
+        "title": "dif: Update From the Bill",
         "icon": "$(sync)"
       },
       {
         "command": "dif.exportPdf",
-        "title": "DIF: Export Decision Tracking as PDF",
+        "title": "dif: Export Decision Tracking as PDF",
         "icon": "$(file-pdf)"
       },
       {
         "command": "dif.openInBrowser",
-        "title": "DIF: Open Decision Tracking in Browser",
+        "title": "dif: Open Decision Tracking in Browser",
         "icon": "$(link-external)"
       },
       {
         "command": "dif.ask",
-        "title": "DIF: Ask About Decision Tracking",
+        "title": "dif: Ask About Decision Tracking",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "dif.recordDecision",
-        "title": "DIF: Decide"
+        "title": "dif: Decide"
       },
       {
         "command": "dif.recordAt",
-        "title": "DIF: Decide Here"
+        "title": "dif: Decide Here"
       },
       {
         "command": "dif.whyAt",
-        "title": "DIF: Why?"
+        "title": "dif: Why?"
       },
       {
         "command": "dif.openDecision",
-        "title": "DIF: Open Decision Record"
+        "title": "dif: Open Decision Record"
       },
       {
         "command": "dif.connect",
-        "title": "DIF: Connect Your Clouds",
+        "title": "dif: Connect Your Clouds",
         "icon": "$(plug)"
       },
       {
         "command": "dif.checkSetup",
-        "title": "DIF: Check Setup",
+        "title": "dif: Check Setup",
         "icon": "$(pulse)"
       }
     ],
@@ -176,19 +176,19 @@
       ]
     },
     "configuration": {
-      "title": "DIF DevTools",
+      "title": "dif DevTools",
       "properties": {
         "dif.home": {
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Where DIF keeps its working files. Empty means DIF_HOME, then ~/.dif."
+          "description": "Where dif keeps its working files. Empty means DIF_HOME, then ~/.dif."
         },
         "dif.python": {
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "The Python to run DIF with. Empty means the Python the Mac package carries, then python3."
+          "description": "The Python to run dif with. Empty means the Python the Mac package carries, then python3."
         },
         "dif.reportBuilder": {
           "type": "string",
@@ -214,8 +214,8 @@
       "secondarySidebar": [
         {
           "id": "dif-sidebar",
-          "title": "DIF",
-          "icon": "media/dif.svg"
+          "title": "dif",
+          "icon": "media/dif-activitybar.svg"
         }
       ]
     },
@@ -224,7 +224,7 @@
         {
           "type": "webview",
           "id": "dif.panel",
-          "name": "DIF"
+          "name": "dif"
         }
       ]
     }
@@ -244,5 +244,5 @@
   "devDependencies": {
     "@vscode/test-electron": "2.5.2"
   },
-  "icon": "media/icon.png"
+  "icon": "media/dif-icon-256.png"
 }

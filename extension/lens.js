@@ -57,9 +57,9 @@ function decisionHover(record) {
 }
 
 function title(block) {
-  if (!block) return "DIF: new block, not on the bill yet";
+  if (!block) return "dif: new block, not on the bill yet";
   if (block.status === "no_charge") return null;
-  if (block.status === "no_bill_line") return "DIF: no bill line in the last 30 days";
+  if (block.status === "no_bill_line") return "dif: no bill line in the last 30 days";
   const monthly = block.effective_30d;
   const parts = [`${money(monthly)} billed, last 30 days`];
   const count = (block.lines || []).filter((line) => line.days_billed > 0).length;
@@ -68,7 +68,7 @@ function title(block) {
   if (Math.abs(change) >= 0.01) parts.push(`${signed(change)} on the 30 before`);
   if (block.instances > 1) parts.push(`${block.instances} instances`);
   if (block.team) parts.push(block.team);
-  return `DIF: ${parts.join(" · ")}`;
+  return `dif: ${parts.join(" · ")}`;
 }
 
 // The label at the end of the line, in brand colour, so a block's cost can't be missed.
@@ -153,7 +153,7 @@ function context(block, home, record) {
   const billedFor = (l) => (l.monthly ? "billed once a month" : `${l.days_billed} days`);
   const lines = (block.lines || []).slice(0, 8).map((l) => `- ${l.usage_type}: ${money(l.effective_cost)}, ${quantity(l.quantity)} ${l.unit || "units"}, ${billedFor(l)}, was ${money(l.effective_prior)} the 30 before`);
   const cost = block.status === "billed"
-    ? [`DIF says it cost ${money(block.effective_30d)} over the last 30 days, against ${money(block.prior_30d)} the 30 before.`]
+    ? [`dif says it cost ${money(block.effective_30d)} over the last 30 days, against ${money(block.prior_30d)} the 30 before.`]
     : ["It has no bill line yet."];
   return [
     ...cost,

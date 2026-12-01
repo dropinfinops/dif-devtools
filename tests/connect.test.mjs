@@ -75,7 +75,7 @@ const found = {
     { name: 'empty', root: '/r/empty', state: 'terraform.tfstate', resources: 0 },
     { name: 'db', root: '/r/db', state: 'terraform.tfstate', resources: 12 },
   ],
-  stackNotes: ['/r/gcs: its state is in a gcs backend, which DIF can\'t read yet.'],
+  stackNotes: ['/r/gcs: its state is in a gcs backend, which dif can\'t read yet.'],
 };
 await run(`window.postMessage(${JSON.stringify(found)}, '*'); return 1;`);
 await sleep(300);

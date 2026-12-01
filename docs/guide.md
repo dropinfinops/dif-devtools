@@ -1,4 +1,4 @@
-# DIF DevTools: the guide
+# dif DevTools: the guide
 
 The [README](../README.md) gets you going. This is everything else.
 
@@ -13,16 +13,16 @@ service and nothing to deploy.
 **On each Terraform block:** what it actually cost over the last 30 days, what changed, who owns it, and any decision
 on record. Hover for the cost split into what exists, how much, what rate and how long, with the 30 days before.
 
-**A Why? button:** press it on a block or a report row and the DIF panel opens on the right, already knowing which
+**A Why? button:** press it on a block or a report row and the dif panel opens on the right, already knowing which
 button, which resource and which project, and it answers. It holds the chat for blocks and the report, shows live what
 the agent is doing, and lists the project's decisions so you can jump to each. Nothing opens a terminal. Chat at a block
 can read but not change anything, and it runs through the coding agent you already have.
 
 **A decision record:** one small file per block in your repo, named after the block. Press **Decide** and the card opens,
-pinned in the panel. DIF offers it when you edit a [cost setting](cost-settings.md), the block is at least 1% of the
+pinned in the panel. dif offers it when you edit a [cost setting](cost-settings.md), the block is at least 1% of the
 bill, or its cost moved with no decision on record, and stays quiet otherwise. Saying "record this" in chat always works.
 
-You never type a number. DIF fills in the [option not taken](alternatives.md) and what the block costs now, from the
+You never type a number. dif fills in the [option not taken](alternatives.md) and what the block costs now, from the
 bill or a dated list price, and preselects the kind from the direction of the cost. You write the words, or paste them
 from a similar decision. Nothing runs until you ask: say something in the chat while the card is open and the agent
 drafts into the fields you haven't touched, and after each reply code writes one line saying what's in the card and
@@ -44,12 +44,12 @@ Update and every recorded decision redraw it. It's a single HTML file with no ne
 anywhere.
 
 **Beside the code, quietly:** a line above each decided block says what the decision did ("Avoided ~$1.04/mo vs Claude
-Sonnet 4.5"), and above a block that moved with nothing on record, by how much. The status bar says plain **DIF** until
+Sonnet 4.5"), and above a block that moved with nothing on record, by how much. The status bar says plain **dif** until
 something moved with no decision.
 
 ## Install
 
-DIF runs inside VS Code on your own machine. There's no account, no service and nothing to deploy, and it reads your bills
+dif runs inside VS Code on your own machine. There's no account, no service and nothing to deploy, and it reads your bills
 with the cloud sign-ins you already have.
 
 ### What you need
@@ -59,9 +59,9 @@ with the cloud sign-ins you already have.
 - **The CLI for each cloud you read, signed in.** AWS: the [AWS CLI v2](https://aws.amazon.com/cli/), signed in with
   `aws configure sso` or keys. Azure: the [Azure CLI](https://aka.ms/installazurecli), signed in with `az login`. GCP: the
   [Google Cloud CLI](https://cloud.google.com/sdk), signed in with `gcloud auth login` (it includes `bq`).
-- **Read access to a billing export** for each cloud. See [the billing exports DIF reads](#the-billing-exports-dif-reads).
+- **Read access to a billing export** for each cloud. See [the billing exports dif reads](#the-billing-exports-dif-reads).
 - **For chat, optional:** [Claude Code](https://code.claude.com/docs/en/setup), signed in. The Claude Code extension for VS
-  Code is enough; DIF uses the agent it carries. Everything except chat works without it.
+  Code is enough; dif uses the agent it carries. Everything except chat works without it.
 - **For PDFs, optional:** Chrome or Edge. Edge comes with Windows.
 
 That's all. Python and DuckDB come inside the extension, so there's nothing else to install.
@@ -86,34 +86,34 @@ They're on this repository's **Releases** page. Not sure which? Windows: Setting
    From a terminal instead: `code --install-extension dif-devtools-<version>-<system>.vsix`.
 2. Open the folder that holds your Terraform. **Connect** opens by itself the first time. It lists the bills your sign-ins
    can read and the Terraform stacks in your open folders, and ticks everything worth reading.
-3. Press **Connect**. DIF copies each bill to your machine, builds both reports and opens them: **Decision Tracking** and
+3. Press **Connect**. dif copies each bill to your machine, builds both reports and opens them: **Decision Tracking** and
    **Your Cloud Spend**. The first time takes about a minute; a large bill takes longer.
-4. Anything missing shows in **DIF: Check Setup** (or type `/check` in the DIF panel), each row with the one thing that
+4. Anything missing shows in **dif: Check Setup** (or type `/check` in the dif panel), each row with the one thing that
    fixes it: a CLI to install, a sign-in that expired, a bill not delivered yet.
 
-From then on, **Update** in the DIF panel pulls the bills again and rebuilds both reports. Bills refresh about daily.
+From then on, **Update** in the dif panel pulls the bills again and rebuilds both reports. Bills refresh about daily.
 
-### Finding DIF in VS Code
+### Finding dif in VS Code
 
-- **The DIF panel** is in the right-hand sidebar. Press ⌥⌘B on a Mac or Ctrl+Alt+B on Windows and Linux (View > Appearance >
-  Secondary Side Bar), then pick the **DIF** tab. Its title bar has **Your Cloud Spend**, **Decision Tracking** and
+- **The dif panel** is in the right-hand sidebar. Press ⌥⌘B on a Mac or Ctrl+Alt+B on Windows and Linux (View > Appearance >
+  Secondary Side Bar), then pick the **dif** tab. Its title bar has **Your Cloud Spend**, **Decision Tracking** and
   **Update**, and its chat box also takes `/report`, `/decisions`, `/update`, `/connect` and `/check`.
-- **Every action is in the Command Palette** (⇧⌘P on a Mac, Ctrl+Shift+P on Windows and Linux). Type `DIF` to see them.
-- **The DIF item in the status bar**, bottom right, opens Decision Tracking.
+- **Every action is in the Command Palette** (⇧⌘P on a Mac, Ctrl+Shift+P on Windows and Linux). Type `dif` to see them.
+- **The dif item in the status bar**, bottom right, opens Decision Tracking.
 
 ### Adding a bill later
 
 Connect opens by itself only the first time. When a new export appears (another account, another cloud, an export you've
-just set up), run **DIF: Connect Your Clouds** from the Command Palette, or type `/connect` in the DIF panel. The new export is
+just set up), run **dif: Connect Your Clouds** from the Command Palette, or type `/connect` in the dif panel. The new export is
 ticked, and the bills you already have stay as they are.
 
-## The billing exports DIF reads
+## The billing exports dif reads
 
-DIF reads one export per cloud and never creates or changes one. With no export, Connect says so and links to where you'd
+dif reads one export per cloud and never creates or changes one. With no export, Connect says so and links to where you'd
 make it. Read access is all it needs. The roles below are the usual ones, from each cloud's documentation (read 11-06);
 your organisation may grant the same reads another way.
 
-| Cloud | The export | Read access DIF needs |
+| Cloud | The export | Read access dif needs |
 |---|---|---|
 | AWS | A FOCUS 1.0 export: Billing and Cost Management > Data Exports > Create, "FOCUS 1.0 with AWS columns", Parquet, overwrite. It usually lives in the management (payer) account. CUR 2.0 and FOCUS 1.2 can't be read yet. | `bcm-data-exports:ListExports` and `GetExport` to find it, and `s3:ListBucket` and `s3:GetObject` on its bucket and prefix. `pricing:GetProducts` is optional: it prices the option not taken. |
 | Azure | A FOCUS cost export: Cost Management > Exports > Add > "Cost and usage (FOCUS)", Parquet, daily. It can sit on a subscription, a billing account or a billing profile. | A Cost Management read role at the export's scope (for example Cost Management Reader) to find it, and **Storage Blob Data Reader** on its storage account to read the files. If that storage account has a firewall, your network's public IP must be allowed. |
@@ -129,14 +129,14 @@ row), never an outside rate. Anything the bill gives no rate for is left out and
 2. Cost Management > Exports > **Add**. Pick **Cost and usage details (FOCUS)**, daily, month to date.
 3. Choose a storage account, a container and a folder, **Parquet**, and turn **overwrite** on, so each month is one copy.
 4. Give yourself **Storage Blob Data Reader** on that storage account.
-5. The first run arrives within a day. Then run **DIF: Connect Your Clouds** to add it (see [adding a bill later](#adding-a-bill-later)).
+5. The first run arrives within a day. Then run **dif: Connect Your Clouds** to add it (see [adding a bill later](#adding-a-bill-later)).
 
-## What DIF reads, and what it never does
+## What dif reads, and what it never does
 
 - It reads with your own sign-ins, read-only. It never creates or changes an export, a resource or a setting in any cloud.
 - Bills are copied to `~/.dif` on your machine (on Windows, `C:\Users\<you>\.dif`) and stay there.
 - Terraform state is read in memory for resource ids and types only, and never written anywhere.
-- DIF itself sends nothing anywhere: no account, no telemetry. Chat runs through your own coding agent, which sends your
+- dif itself sends nothing anywhere: no account, no telemetry. Chat runs through your own coding agent, which sends your
   question and the files it reads (the bill facts, the report) to its model provider under your account, as it does for
   anything else you ask it.
 
@@ -158,7 +158,7 @@ row), never an outside rate. Anything the bill gives no rate for is left out and
 
 These are open, and being fixed:
 
-- In VS Code, Your Cloud Spend shows no Ask buttons. They work in a browser: **DIF: Open Your Cloud Spend in
+- In VS Code, Your Cloud Spend shows no Ask buttons. They work in a browser: **dif: Open Your Cloud Spend in
   Browser**.
 
 ## Running it from a terminal
@@ -167,12 +167,12 @@ These are open, and being fixed:
 `python3 devtools.py doctor` prints Check setup. The extension carries the Python and DuckDB it uses; a terminal needs
 Python 3.9 or later, the DuckDB CLI and [dif-engine](../../dif-engine) beside this folder.
 
-Chat needs Claude Code, which DIF finds on its own. Set `dif.agentPath` to use another install, and `dif.chatModel` to
+Chat needs Claude Code, which dif finds on its own. Set `dif.agentPath` to use another install, and `dif.chatModel` to
 change the model. A smaller model answers faster.
 
 ## How a team is found, with no tags
 
-Credit goes to teams, and DIF looks in this order:
+Credit goes to teams, and dif looks in this order:
 
 1. `CODEOWNERS`, for the stack calling the block rather than a shared module
 2. The stack's `team` in `config.json`

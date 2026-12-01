@@ -1,4 +1,4 @@
-# DIF: your cloud decisions
+# dif: your cloud decisions
 
 This folder holds the facts about your bill, what was decided on each Terraform block, and a report of what each
 decision changed. You're helping someone understand it. Work only inside this folder, and change nothing.

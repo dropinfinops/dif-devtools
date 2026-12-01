@@ -51,7 +51,7 @@ def rebuild(profile: str = "") -> List[str]:
 def run(pull_bills: bool = True) -> None:
     cfg = config.load()
     if not cfg.get("bills"):
-        raise SystemExit("No bills set up yet. Open the DIF panel and press Connect, or run: python3 devtools.py init")
+        raise SystemExit("No bills set up yet. Open the dif panel and press Connect, or run: python3 devtools.py init")
     engine = config.engine(cfg)
     if pull_bills:
         pull(engine)

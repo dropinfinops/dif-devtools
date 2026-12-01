@@ -12,12 +12,8 @@ button{font:inherit;color:inherit}
 .dif{container:dif/inline-size;min-height:100vh}
 /* brand bar */
 .dif-top{height:48px;background:var(--text);color:#fff;display:flex;align-items:center;gap:12px;padding:0 16px;min-width:0}
-.dif-logo{display:flex;align-items:center;gap:9px;flex-shrink:0}
-.dif-tile{width:28px;height:28px;border-radius:7px;background:var(--deep);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.dif-tile span{font:700 12.5px/1 var(--f-ui);letter-spacing:-.06em;transform:translateY(-2px)}
-.dif-tile::after{content:'';position:absolute;left:18%;right:18%;bottom:17%;height:2px;border-radius:2px;background:var(--coral)}
-.dif-word{font:700 15px/1 var(--f-ui);letter-spacing:-.03em;white-space:nowrap}
-.c-d{color:var(--coral)}.c-i{color:#fff}.c-f{color:#8C8E97}
+.dif-logo{display:flex;align-items:center;flex-shrink:0}
+.dif-logo svg{display:block;height:22px;width:auto;aspect-ratio:228/150}
 .dif-top .sec{font:500 10.5px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .dif-top .bar{width:1px;height:18px;background:rgba(255,255,255,.16);flex-shrink:0}
 .dif-top .grow{flex:1}

@@ -3,6 +3,11 @@
 // Terraform stacks in the open folders), everything worth reading is ticked, and one button connects it, runs the first
 // Update and opens both reports. Nothing to type. The page only draws what the extension sends: every name is set as
 // text, never as HTML, and a fix's link opens only if it's https.
+const fs = require("fs");
+const path = require("path");
+
+// The dif mark, inline (the page loads nothing): the light file and the dark one, and the theme picks.
+const mark = (name) => fs.readFileSync(path.join(__dirname, "..", "dif_devtools", "assets", name), "utf8").trim();
 
 function connectPage(nonce) {
   return `<!doctype html><html><head><meta charset="utf-8">
@@ -13,7 +18,10 @@ function connectPage(nonce) {
 --dim:var(--vscode-descriptionForeground,rgba(128,128,128,.9));--mono:var(--vscode-editor-font-family,ui-monospace,Menlo,monospace)}
 *{box-sizing:border-box}
 body{margin:0;padding:28px 32px 48px;max-width:860px;color:var(--vscode-foreground);font:var(--vscode-font-size,13px)/1.55 var(--vscode-font-family,system-ui,sans-serif)}
-h1{font-size:20px;font-weight:600;margin:0 0 4px}h1 .mark{color:var(--coral)}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+h1 .mark svg{height:22px;width:auto;aspect-ratio:228/150}
+h1 .mark .dk,body.vscode-dark h1 .mark .lt,body.vscode-high-contrast:not(.vscode-high-contrast-light) h1 .mark .lt{display:none}
+body.vscode-dark h1 .mark .dk,body.vscode-high-contrast:not(.vscode-high-contrast-light) h1 .mark .dk{display:inline}
 .lede{color:var(--dim);margin:0 0 22px}
 h2{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:22px 0 6px}
 .row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
@@ -44,7 +52,7 @@ td.area{color:var(--dim);width:80px}td.what{font-weight:600;width:200px}
 .empty{color:var(--dim)}
 a{color:var(--vscode-textLink-foreground);cursor:pointer}
 </style></head><body>
-<h1><span class="mark">DIF</span> · <span id="title">Connect your clouds</span></h1>
+<h1><span class="mark"><span class="lt">${mark("dif.svg")}</span><span class="dk">${mark("dif-dark.svg")}</span></span> · <span id="title">Connect your clouds</span></h1>
 <p class="lede" id="lede">Read-only, with the sign-ins already on this machine. Nothing leaves it.</p>
 <div id="main"></div>
 <div id="log"></div>
@@ -160,7 +168,7 @@ function show(data) {
 
 function checks(rows, title) {
   document.getElementById('title').textContent = title || 'Check setup';
-  document.getElementById('lede').textContent = 'What DIF needs, and how each bill\\'s last pull went.';
+  document.getElementById('lede').textContent = 'What dif needs, and how each bill\\'s last pull went.';
   clear();
   let area = null;
   let table = null;
@@ -196,7 +204,7 @@ window.addEventListener('message', (e) => {
   if (m.type === 'found') { busy = false; show(m); }
   if (m.type === 'progress') { log.textContent += m.text + '\\n'; log.scrollTop = log.scrollHeight; }
   if (m.type === 'checks') { busy = false; checks(m.rows, m.title); }
-  if (m.type === 'failed') { busy = false; count(); main.appendChild(note({ cloud: 'DIF', text: m.text })); }
+  if (m.type === 'failed') { busy = false; count(); main.appendChild(note({ cloud: 'dif', text: m.text })); }
 });
 vscode.postMessage({ type: 'ready' });
 </script></body></html>`;

@@ -43,7 +43,7 @@ def init() -> int:
     for name in ("AGENTS.md", "CLAUDE.md"):
         with open(config.path(name), "w", encoding="utf-8") as fh:
             fh.write(text)
-    print(f"ready: {config.home()}. Open the DIF panel in VS Code and press Connect, then Update.")
+    print(f"ready: {config.home()}. Open the dif panel in VS Code and press Connect, then Update.")
     return 0
 
 
@@ -118,10 +118,10 @@ def checks() -> list:
         rows.append({"area": area, "name": name, "ok": ok, "text": text, "fix": fix})
 
     py = sys.version_info >= (3, 9)
-    row("Runs on", "Python", py, f"{sys.version.split()[0]} at {sys.executable}", "" if py else "DIF needs Python 3.9 or later.")
+    row("Runs on", "Python", py, f"{sys.version.split()[0]} at {sys.executable}", "" if py else "dif needs Python 3.9 or later.")
     duck = shutil.which("duckdb")
     row("Runs on", "DuckDB", bool(duck), f"{_version('duckdb')} at {duck}" if duck else "missing",
-        "" if duck else "Reinstall DIF DevTools: its package carries DuckDB.")
+        "" if duck else "Reinstall dif DevTools: its package carries DuckDB.")
     cfg = config.load()
     try:
         row("Runs on", "dif-engine", True, config.engine(cfg))
@@ -156,7 +156,7 @@ def checks() -> list:
             span = f"{months[0]} to {months[-1]}" if months else ""
             row("Bills", bill.get("name"), True, ", ".join(x for x in (span, last.get("note", "")) if x) or "pulled",)
     if not cfg.get("bills"):
-        row("Bills", "Bills", False, "none set up", "Press Connect in the DIF panel.")
+        row("Bills", "Bills", False, "none set up", "Press Connect in the dif panel.")
     for stack in cfg.get("stacks", []):
         if not os.path.isdir(stack.get("root", "")):
             row("Stacks", stack.get("name"), False, f"folder is gone: {stack.get('root', '')}",
@@ -292,7 +292,7 @@ def main() -> int:
     new.add_argument("--team", default="")
     new.add_argument("--review", default="")
     new.add_argument("--who", default="")
-    new.add_argument("--why-by", default="", choices=("", "dif"), help="dif when the reason was drafted by DIF and the person typed no words")
+    new.add_argument("--why-by", default="", choices=("", "dif"), help="dif when the reason was drafted by dif and the person typed no words")
     new.add_argument("--reconfirm", action="store_true", help="the decision on record still holds: count its estimate again")
     new.add_argument("--preview", action="store_true", help="print the file as it is and as it would be, and write nothing")
     new.add_argument("--reviewed", help="the fingerprint --preview gave. Needed to replace a block's decision")

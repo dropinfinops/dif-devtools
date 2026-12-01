@@ -4,9 +4,9 @@
 !LICENSE
 !devtools.py
 !extension/*.js
-!media/icon.png
-!media/gutter.png
-!media/dif.svg
+!media/dif-icon-256.png
+!media/dif-icon-small.svg
+!media/dif-activitybar.svg
 !dif_devtools/*.py
 !dif_devtools/assets/**
 !engine/**

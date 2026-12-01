@@ -70,7 +70,7 @@ const found = { type: 'found',
           { name: 'GCP shop-prod', about: 'with resource ids, 6,284 rows', bigquery: 'shop-prod.billing.gcp_billing_export_resource_v1_X' }],
   notes: [], stacks: [{ name: 'platform', root: '/repos/platform', state: 'terraform.tfstate', resources: 42 }], stackNotes: [] };
 const checks = { type: 'checks', title: 'Connected. Decision Tracking and Your Cloud Spend are open', rows: [
-  { area: 'Runs on', name: 'DIF DevTools', ok: true, text: '0.7.1, Python and DuckDB carried in the extension' },
+  { area: 'Runs on', name: 'dif DevTools', ok: true, text: '0.7.1, Python and DuckDB carried in the extension' },
   { area: 'Sign-ins', name: 'AWS profile prod', ok: true, text: 'signed in, account 111111111111' },
   { area: 'Sign-ins', name: 'Azure', ok: true, text: 'signed in as you@example.com' },
   { area: 'Sign-ins', name: 'GCP', ok: false, text: 'not signed in', fix: 'Sign in: gcloud auth login' },

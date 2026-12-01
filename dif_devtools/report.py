@@ -17,8 +17,11 @@ from . import __version__, config, display
 
 # The buttons on a row act in the editor, so they show only there. A copy passed on as a file or a PDF has none.
 PAGE_CSS = "[data-act]{display:none!important}.in-editor .acts [data-act]{display:inline-flex!important}"
-LOGO = ('<div class="dif-logo"><div class="dif-tile"><span><span class="c-d">d</span><span class="c-i">i</span><span class="c-f">f</span>'
-        '</span></div><div class="dif-word"><span class="c-d">drop</span><span class="c-i">in</span><span class="c-f">finops</span></div></div>')
+
+
+def _logo() -> str:
+    """The dif mark for the dark brand bar, inline, because the page opens with no network."""
+    return f'<div class="dif-logo">{display.read_asset("dif-dark.svg").strip()}</div>'
 
 
 class ReportError(Exception):
@@ -38,10 +41,10 @@ def render(data: Dict[str, Any], masked: bool = False) -> str:
     payload = json.dumps(page, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
     tag = '<span class="dif-tag">Masked</span>' if masked else ""
     foot = (f'<footer class="foot"><span>{esc(page["foot"])}</span><span>Data through {esc(page["as_of"])}</span>'
-            f'<span>Computed by code, not a model</span><span>DIF DevTools {__version__}</span></footer>')
+            f'<span>Computed by code, not a model</span><span>dif DevTools {__version__}</span></footer>')
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="dif-version" content="{__version__}"><title>Decision Tracking</title><style>{display.stylesheet()}{PAGE_CSS}</style></head><body><div class="dif">'
-            f'<header class="dif-top">{LOGO}<div class="bar"></div><div class="sec">Decision Tracking</div>{tag}<div class="grow"></div>'
+            f'<header class="dif-top">{_logo()}<div class="bar"></div><div class="sec">Decision Tracking</div>{tag}<div class="grow"></div>'
             f'<div class="sec">As of {esc(page["as_of"])}</div></header>'
             f'<details class="dif-menu"><summary>Sections</summary><nav>{nav}</nav></details>'
             f'<div class="dif-layout"><nav class="dif-rail">{nav}</nav><main class="dif-main"><div id="decisions"></div>{foot}</main></div></div>'

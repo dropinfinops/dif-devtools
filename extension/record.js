@@ -84,12 +84,12 @@ function missing(fields, canAvoid = true) {
 // What's stopping Record, and which field it's in, so the card can point at it.
 function problem(fields, canAvoid = true) {
   if (!KINDS.includes(fields.kind)) return { field: "kind", text: "Pick Saved, Avoided or Accepted." };
-  if (fields.kind === "avoided" && !canAvoid) return { field: "kind", text: "DIF can't price another option for this block yet, so it can't be Avoided." };
+  if (fields.kind === "avoided" && !canAvoid) return { field: "kind", text: "dif can't price another option for this block yet, so it can't be Avoided." };
   if (!fields.what.trim()) return { field: "what", text: "Say what was decided." };
   for (const name of ["what", "why"]) {
     if (fields[name].includes(REMOVED)) return { field: name, text: `Replace ${REMOVED}. Figures come from you or the bill.` };
   }
-  if (!fields.why.trim()) return { field: "why", text: "Add the reason, or ask DIF to work it out. It's the part the bill can't show." };
+  if (!fields.why.trim()) return { field: "why", text: "Add the reason, or ask dif to work it out. It's the part the bill can't show." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.review)) return { field: "review", text: "Pick a review date." };
   return null;
 }

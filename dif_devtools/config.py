@@ -54,7 +54,7 @@ def engine(cfg: Dict[str, Any]) -> str:
     for candidate in (cfg.get("engine"), os.environ.get("DIF_ENGINE"), os.path.join(os.path.dirname(ROOT), "dif-engine", "dif.py")):
         if candidate and os.path.exists(os.path.expanduser(candidate)):
             return os.path.abspath(os.path.expanduser(candidate))
-    raise SystemExit("DIF couldn't find dif-engine. Install DIF DevTools in VS Code, which carries it, or set engine in "
+    raise SystemExit("dif couldn't find dif-engine. Install dif DevTools in VS Code, which carries it, or set engine in "
                      "~/.dif/config.json to its dif.py.")
 
 

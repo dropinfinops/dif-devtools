@@ -19,7 +19,7 @@ def fork(file: str, block: str, edit: Optional[Dict[str, Any]] = None) -> Dict[s
     if both["instead"]:
         est = both["est"]
         out["instead"] = {"label": both["instead"], "figure": ("~" if est else "") + f.m(both["rejected"]) + "/mo", "est": est,
-                          "source": (both["source"] if est else "From the bill, last 30 days") + " · by DIF"}
+                          "source": (both["source"] if est else "From the bill, last 30 days") + " · by dif"}
     if both["baseline"] is None:
         out.update(now_label="Now", now="Not on the bill yet", gap=None)
     elif both["instead"] and not both["est"]:

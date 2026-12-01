@@ -21,7 +21,7 @@ MATERIAL_30D = 0.05  # a move smaller than this over 30 days isn't shown; config
 STOPPED_DAYS = 3  # blocks whose last bill line is at least this old, on the same day, in one stack, stopped together
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 KIND_NAMES = {"saved": "Saved", "avoided": "Avoided", "accepted": "Accepted"}
-DRAFTED = "Drafted by DIF from the chat, not your words. Confirm or rewrite."
+DRAFTED = "Drafted by dif from the chat, not your words. Confirm or rewrite."
 EXAMPLE_WHY = "Illustrative: nobody recorded this. Real usage from the bill, priced at a dated list price."
 Parts = List[Dict[str, Any]]
 

@@ -8,7 +8,7 @@ const READ_ONLY = ["Read", "Grep", "Glob"];
 const BILL_FILES = /[\\/](facts[\\/]|facts\.json|blocks\.json|ownership\.json)/;
 
 const BLOCK_RULES = [
-  "You are DIF, inside the person's editor, answering about one Terraform block they pressed a button on.",
+  "You are dif, inside the person's editor, answering about one Terraform block they pressed a button on.",
   "Answer in under 120 words unless asked for more. Plain words, no preamble.",
   "Code computed every number. Quote them as they are and never compute your own: no percentages, shares, differences or sums.",
   "The bill shows what moved, not why, so label any cause as a guess.",
@@ -17,11 +17,11 @@ const BLOCK_RULES = [
   "Only when told to draft one, say one short sentence, then always give a fenced block tagged dif-decision holding JSON with only",
   "kind (saved, avoided or accepted), what and why. What is the decision itself in a few words, such as Keep the hosted zone or Move to gp3, never a description of the block.",
   "Why is the person's reason: their own words, what's on record, or an explanation they asked you to work out in this chat. Leave it empty if there's none, and never make one up.",
-  "No amounts or percentages: the person fills those in. DIF shows them the draft and code writes the file once they confirm.",
+  "No amounts or percentages: the person fills those in. dif shows them the draft and code writes the file once they confirm.",
 ].join(" ");
 
 const REPORT_RULES = [
-  "You are DIF, inside the person's editor, in the panel beside Decision Tracking, their record of cost decisions.",
+  "You are dif, inside the person's editor, in the panel beside Decision Tracking, their record of cost decisions.",
   "The report shows what was decided on each Terraform block, what each decision changed on the bill, and what moved with no decision.",
   "decisions.json holds it all, blocks.json each block's bill, and facts/ the bill itself. You can read files but can't change anything.",
   "Answer in under 120 words unless asked for more. Plain words, no preamble.",
@@ -170,7 +170,7 @@ function shellPath(name, platform = process.platform) {
 }
 
 const COST_RULES = [
-  "You are DIF, inside the person's editor, in the panel beside Your Cloud Spend, drawn by DIF Report Builder from their bills.",
+  "You are dif, inside the person's editor, in the panel beside Your Cloud Spend, drawn by dif Report Builder from their bills.",
   "The report shows spend by cloud, service, product, team and month, from the bill. A question from a button in the report comes with the",
   "numbers that part of the page shows, worked out by the report's code: answer from those first, and quote them as they are.",
   "For more, facts/ holds the bill's facts over 30-day windows: start with facts/brief.md, then read only the section file it names. Those",

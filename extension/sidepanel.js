@@ -45,7 +45,7 @@ td:first-child{white-space:normal;word-break:break-all;min-width:110px}
 #review{flex:none;margin:0 8px;max-height:62%;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;border:1px solid var(--vscode-focusBorder,var(--line));border-radius:10px;background:var(--vscode-editorWidget-background,var(--vscode-sideBar-background));box-shadow:0 -4px 16px rgba(0,0,0,.08)}
 #review[hidden]{display:none}
 .cp-h{display:flex;align-items:center;gap:8px}
-.eyebrow{font:500 10px/1.4 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+.eyebrow{font:500 10px/1.4 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}.eyebrow .nc{text-transform:none}
 .cp-h .eyebrow{flex:1}
 #close{border:0;background:none;color:var(--dim);cursor:pointer;font-size:15px;line-height:1;padding:0 2px}
 #kinds{display:inline-flex;align-self:flex-start;border:1px solid var(--line);border-radius:999px;overflow:hidden}
@@ -81,7 +81,7 @@ form{display:flex;gap:6px;padding:8px}
 <details id="decisions" hidden><summary id="count"></summary><ul id="list"></ul></details>
 <div id="scroll"><div id="log"></div><div id="status"></div></div>
 <section id="review" hidden>
-<div class="cp-h"><span class="eyebrow" id="reviewing">Decision · drafted by DIF</span><button type="button" id="close" title="Close, writing nothing" aria-label="Close">×</button></div>
+<div class="cp-h"><span class="eyebrow" id="reviewing">Decision · drafted by <span class="nc">dif</span></span><button type="button" id="close" title="Close, writing nothing" aria-label="Close">×</button></div>
 <div id="kinds"><button type="button" data-kind="saved" title="This lowers spend. The bill will prove it.">Saved</button><button type="button" data-kind="avoided" title="A costlier option wasn't taken. Stays a labelled estimate.">Avoided</button><button type="button" data-kind="accepted" title="This costs more, and that's a deliberate choice.">Accepted</button></div>
 <div class="fld"><label class="eyebrow" for="what">What</label><input id="what" autocomplete="off"></div>
 <div class="fld"><label class="eyebrow" for="why">Why</label><textarea id="why" rows="2" placeholder="Your reason, the part the bill can't show"></textarea></div>
@@ -192,7 +192,7 @@ function drawFork(r) {
     l1.append(el('span', null, f.instead.label), el('span', f.instead.est ? 'est' : null, f.instead.figure));
     box.replaceChildren(l1, el('span', 'l2', f.instead.source));
   } else {
-    box.replaceChildren(el('span', null, f.loading ? 'Working it out…' : 'None DIF can price yet'));
+    box.replaceChildren(el('span', null, f.loading ? 'Working it out…' : 'None dif can price yet'));
   }
   $('nowLabel').textContent = f.now_label || 'Now';
   const now = $('now');
@@ -204,14 +204,15 @@ function drawFork(r) {
   }
   const avoid = document.querySelector('#kinds [data-kind=avoided]');
   avoid.disabled = f.can_avoid === false;
-  avoid.title = f.can_avoid === false ? "DIF can't price another option for this block yet" : "A costlier option wasn't taken. Stays a labelled estimate.";
+  avoid.title = f.can_avoid === false ? "dif can't price another option for this block yet" : "A costlier option wasn't taken. Stays a labelled estimate.";
   $('writes').textContent = f.file ? 'Writes decisions/' + f.file : '';
 }
 function drawReview(m) {
   const r = m.review;
   $('review').hidden = !r;
   if (!r) { card = null; return; }
-  $('reviewing').textContent = r.reconfirm ? 'Reconfirm · pick the next review' : r.isNew ? 'Decision · drafted by DIF' : 'Change this decision';
+  $('reviewing').replaceChildren(...(r.reconfirm ? ['Reconfirm · pick the next review']
+    : r.isNew ? ['Decision · drafted by ', el('span', 'nc', 'dif')] : ['Change this decision']));
   if (r.id !== card) {
     card = r.id;
     form = -1;

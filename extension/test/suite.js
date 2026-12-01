@@ -39,11 +39,11 @@ async function run() {
   }, "code lenses");
   const titles = lenses.filter((l) => l.range.start.line === billed.line - 1).map((l) => l.command && l.command.title);
   console.log("lenses on", billed.address, JSON.stringify(titles));
-  assert.ok(titles.some((t) => t && (t.startsWith("DIF: $") || t.startsWith("DIF · "))), "cost lens on the billed block");
+  assert.ok(titles.some((t) => t && (t.startsWith("dif: $") || t.startsWith("dif · "))), "cost lens on the billed block");
   assert.ok(titles.includes("Why?"), "the one button");
   assert.strictEqual(titles.includes("Decide"), billed.bill_share_pct >= 1 || Boolean(said[billed.key]), "Decide is offered at 1% of the bill or on a move with no decision");
   console.log("status bar:", api.statusText());
-  assert.ok(/^(DIF|\$\(circle-filled\) DIF · \d+ moves?, no decision)$/.test(api.statusText()), "the status bar is quiet, or counts what has no decision");
+  assert.ok(/^(dif|\$\(circle-filled\) dif · \d+ moves?, no decision)$/.test(api.statusText()), "the status bar is quiet, or counts what has no decision");
 
   const hover = await vscode.commands.executeCommand("vscode.executeHoverProvider", document.uri, new vscode.Position(billed.line - 1, 2));
   const text = hover.flatMap((h) => h.contents.map((c) => c.value || "")).join("\n");
@@ -60,7 +60,7 @@ async function run() {
     const above = (await vscode.commands.executeCommand("vscode.executeCodeLensProvider", opened.uri, 20))
       .filter((l) => l.range.start.line === decided.line - 1).map((l) => l.command && l.command.title);
     console.log("lenses on", decided.address, JSON.stringify(above));
-    assert.ok(above[0].startsWith("DIF · ") && above.includes("Decision Tracking"), "a decided block says what the decision did, and links to Decision Tracking");
+    assert.ok(above[0].startsWith("dif · ") && above.includes("Decision Tracking"), "a decided block says what the decision did, and links to Decision Tracking");
   }
 
   const small = blocks.find((b) => b.status === "billed" && b.bill_share_pct < 1 && b.file === billed.file && !said[b.key]);
