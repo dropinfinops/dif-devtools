@@ -2,7 +2,7 @@
   "name": "dif-devtools",
   "displayName": "dif DevTools",
   "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
