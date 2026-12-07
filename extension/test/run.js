@@ -12,6 +12,12 @@ async function main() {
   // The suite reads this run's agent calls from the log, so a log left by an earlier run would answer for this one.
   fs.mkdirSync(scratch, { recursive: true });
   fs.rmSync(env.DIF_FAKE_LOG, { force: true });
+  // A suite can start VS Code with user settings already in place, such as a dif.python that can't run.
+  if (process.env.DIF_TEST_SETTINGS) {
+    const user = path.join(scratch, "user", "User");
+    fs.mkdirSync(user, { recursive: true });
+    fs.writeFileSync(path.join(user, "settings.json"), process.env.DIF_TEST_SETTINGS);
+  }
   // The fake agent is a Node script. Windows can't start a .js file, so there it's wrapped in a .cmd launcher, which also
   // exercises the way an npm-installed claude.cmd is started.
   if (!process.env.DIF_REAL_AGENT) {

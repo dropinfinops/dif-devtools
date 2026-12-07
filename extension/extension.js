@@ -13,6 +13,7 @@ const { escapeHtml, toHtml } = require("./markdown");
 const { reportPanel } = require("./panel");
 const { connectPage, sourceKey, stacksLine, leftOut } = require("./connect");
 const { sidePanel } = require("./sidepanel");
+const startup = require("./startup");
 
 const PANEL = "difReport";
 const COST_PANEL = "difCostReport";
@@ -48,10 +49,13 @@ let newMark = null;
 let agentPath = null;
 let pushTimer = null;
 let reviews = 0;
+let output = null;
+let memory = null;
+let startFailure = null;
 const talks = new Map();
 const committed = new Map();
 const lensChanged = new vscode.EventEmitter();
-const seen = { rendered: null, cost: null, side: null, statuses: new Set(), connected: null };
+const seen = { rendered: null, cost: null, side: null, statuses: new Set(), connected: null, checks: null };
 
 function settings() {
   return vscode.workspace.getConfiguration("dif");
@@ -106,11 +110,23 @@ function childEnv() {
   return env;
 }
 
+// Every failed run, whole, in View > Output > dif: the script and its command, never the rest of its arguments, which can
+// hold a person's words (decide's --what and --why).
+function logFailure(script, args, detail) {
+  if (output) output.error(`${path.basename(script)} ${args[0] || ""} failed:\n${detail}`);
+}
+
+// A failure keeps its last three lines as the message, and the code and signal that say whether the program ran at all.
 function runScript(script, args) {
   return new Promise((resolve, reject) => {
     childProcess.execFile(python(), [script, ...args], { cwd: path.dirname(script), env: childEnv(), maxBuffer: 1 << 24 }, (error, stdout, stderr) => {
-      if (error) reject(new Error((stderr || error.message).trim().split("\n").slice(-3).join(" ")));
-      else resolve(stdout);
+      if (!error) return resolve(stdout);
+      const detail = (stderr || error.message).trim();
+      logFailure(script, args, detail);
+      const failed = new Error(detail.split("\n").slice(-3).join(" "));
+      failed.code = error.code;
+      failed.signal = error.signal;
+      reject(failed);
     });
   });
 }
@@ -132,8 +148,19 @@ function streamScript(script, args, onLine) {
     };
     child.stdout.on("data", take);
     child.stderr.on("data", take);
-    child.on("error", reject);
-    child.on("close", (code) => (code ? reject(new Error(tail.join(" ") || `exit ${code}`)) : resolve()));
+    // A program that couldn't start can still close afterwards: its failure is logged once.
+    let neverStarted = false;
+    child.on("error", (error) => {
+      neverStarted = true;
+      logFailure(script, args, error.message);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      if (neverStarted) return;
+      if (!code) return resolve();
+      logFailure(script, args, tail.join("\n") || `exit ${code}`);
+      reject(new Error(tail.join(" ") || `exit ${code}`));
+    });
   });
 }
 
@@ -806,11 +833,56 @@ async function checkRows() {
   const agent = findAgent();
   rows.push({ area: "Runs on", name: "Coding agent for chat", ok: Boolean(agent), text: agent || "missing",
     fix: agent ? "" : "Install Claude Code from the Extensions view. Everything except chat works without it." });
+  if (startFailure) rows.push({ area: "Runs on", ...startFailure, ok: false });
   try {
     return rows.concat(JSON.parse(await run(["doctor", "--json"])));
   } catch (error) {
-    return rows.concat([{ area: "Runs on", name: "devtools.py", ok: false, text: error.message, fix: "Reinstall dif DevTools." }]);
+    // What stopped the start stops this too, and its row already says so.
+    if (startFailure) return rows;
+    return rows.concat([{ area: "Runs on", ...startup.failure("doctor", error, pythonInUse()), ok: false }]);
   }
+}
+
+// The Python dif runs, and whether the person chose it, for saying which one didn't run.
+function pythonInUse() {
+  return { platform: process.platform, ownPython: Boolean(settings().get("python")), python: python() };
+}
+
+// What dif runs each time it starts. A step that fails stops the ones after it and is kept for Check setup, instead of being
+// swallowed: a Python the computer won't run used to look like nothing happening.
+async function start() {
+  for (const args of [["init"], ["check"], ["report", "--stale"]]) {
+    try {
+      await run(args);
+    } catch (error) {
+      startFailure = startup.failure(args[0], error, pythonInUse());
+      return startFailure;
+    }
+  }
+  startFailure = null;
+  if (memory) memory.update("dif.startFailure", undefined);
+  return null;
+}
+
+// A failed start opens Check setup on its row. The same failure in a later window says so in a message instead of opening
+// the page again; a different one opens it.
+function showFailure(failure) {
+  const again = memory.get("dif.startFailure") === failure.text;
+  memory.update("dif.startFailure", failure.text);
+  if (!again) return openConnect("check");
+  vscode.window.showErrorMessage(`dif couldn't start. ${failure.text}`, "Check setup", "Show log").then((choice) => {
+    if (choice === "Check setup") openConnect("check");
+    if (choice === "Show log") output.show();
+  });
+}
+
+// Check setup's rows. Check again first tries the start again if it failed, so a fix shows as soon as it's pressed.
+async function showChecks(retry) {
+  if (retry && startFailure && !(await start())) loadBlocks();
+  const rows = await checkRows();
+  const title = startFailure ? "dif couldn't start" : undefined;
+  seen.checks = { rows, title };
+  postConnect({ type: "checks", rows, title });
 }
 
 async function connect(message) {
@@ -859,7 +931,7 @@ async function connect(message) {
 function openConnect(mode = "connect") {
   if (connectPanel) {
     connectPanel.reveal();
-    if (mode === "check") checkRows().then((rows) => postConnect({ type: "checks", rows }));
+    if (mode === "check") showChecks(false);
     else find();
     return connectPanel;
   }
@@ -868,11 +940,11 @@ function openConnect(mode = "connect") {
   connectPanel.webview.html = connectPage(crypto.randomBytes(16).toString("hex"));
   connectPanel.webview.onDidReceiveMessage((message) => {
     if (message.type === "ready") {
-      if (mode === "check") checkRows().then((rows) => postConnect({ type: "checks", rows }));
+      if (mode === "check") showChecks(false);
       else find();
     }
     if (message.type === "find") find();
-    if (message.type === "check") checkRows().then((rows) => postConnect({ type: "checks", rows }));
+    if (message.type === "check") showChecks(true);
     if (message.type === "connect") connect(message);
     if (message.type === "link" && /^https:\/\/[^\s]+$/.test(String(message.url))) vscode.env.openExternal(vscode.Uri.parse(message.url));
   });
@@ -917,9 +989,13 @@ function activate(context) {
   });
   billedMark = vscode.window.createTextEditorDecorationType(mark(CORAL, "rgba(224,122,95,0.09)"));
   newMark = vscode.window.createTextEditorDecorationType(mark(GREY, "rgba(140,142,151,0.07)"));
-  run(["init"]).then(() => run(["check"])).then(() => run(["report", "--stale"])).catch(() => {}).finally(() => {
+  memory = context.globalState;
+  output = vscode.window.createOutputChannel("dif", { log: true });
+  output.info(`dif DevTools ${context.extension.packageJSON.version} on ${process.platform}-${process.arch}, Python ${python()}`);
+  start().then((failure) => {
     loadBlocks();
     watch(context);
+    if (failure) return showFailure(failure);
     // The first time DIF starts with nothing connected, Connect opens by itself: the one click from install to both reports.
     const now = connected();
     if (!now.bills && !now.stacks && !context.globalState.get("dif.connectOpened")) {
@@ -931,7 +1007,7 @@ function activate(context) {
   const register = (name, fn) => vscode.commands.registerCommand(name, fn);
   let typing = null;
   context.subscriptions.push(
-    statusItem, billedMark, newMark,
+    statusItem, billedMark, newMark, output,
     vscode.window.registerWebviewViewProvider(SIDE_VIEW, sideView, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.onDidChangeVisibleTextEditors((editors) => editors.forEach(decorate)),
     vscode.workspace.onDidChangeTextDocument((event) => {
@@ -1007,6 +1083,8 @@ function activate(context) {
     statusText: () => statusItem && statusItem.text,
     // For the first-run editor test: whether Connect is open, what it found, and pressing Connect with chosen rows.
     connect: { open: () => Boolean(connectPanel), found: () => found, press: (message) => connect(message) },
+    // For the start-failure test: Check again, as its button does.
+    checkAgain: () => showChecks(true),
   };
 }
 
