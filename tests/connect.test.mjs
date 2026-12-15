@@ -105,6 +105,10 @@ check('Check setup shows each row with its mark and its fix', await run(`const t
   return document.getElementById('title').textContent === 'Connected. Both reports are open' && document.querySelectorAll('td.mk.ok').length === 1 &&
     document.querySelectorAll('td.mk.no').length === 1 && document.querySelectorAll('td.mk.wait').length === 1 && t.includes('aws sso login');`));
 check('what Update said stays visible', await run(`return document.getElementById('log').textContent.includes('pulling AWS 9012');`));
+await run(`window.postMessage({ type: 'finding', folders: ['web'] }, '*'); return 1;`);
+await sleep(200);
+check('Connect more after Check setup brings back Connect\'s own title and line', await run(`return document.getElementById('title').textContent ===
+  'Connect your clouds' && document.getElementById('lede').textContent === 'Read-only, with the sign-ins already on this machine. Nothing leaves it.';`));
 
 check('a bill matches one already connected by where it comes from, not its name', sourceKey({ aws_s3: 's3://b/p/n/data/' }) === sourceKey({ aws_s3: 's3://b/p/n/data' }) &&
   sourceKey({ bigquery: 'p.d.gcp_billing_export_v1_ABC' }) === sourceKey({ bigquery: 'q.e.gcp_billing_export_resource_v1_ABC' }));
@@ -112,6 +116,16 @@ check('Connect says which stack moved and which was removed', stacksLine({ added
   'stacks: 1 added, 2 already connected, Web now read from where its state moved, azure removed because its folder is gone');
 check('Update names only the left-out stacks still connected', leftOut({ left_out: [{ name: 'a', root: '/x' }, { name: 'b', root: '/y' }] },
   [{ root: '/y' }]).map((s) => s.name).join() === 'b' && leftOut(null, []).length === 0);
+const page = 'https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html';
+const windows = { type: 'found', bills: [], stacks: [], stackNotes: [], notes: [{ cloud: 'AWS', text: 'The AWS CLI isn\'t installed.',
+  fix: `Install it from ${page} or in PowerShell:\nirm https://awscli.amazonaws.com/v2/install.ps1 | iex\n$env:Path += ";$env:LOCALAPPDATA\\Programs\\Amazon\\AWSCLIV2"\naws configure\nthen press Look again.` }] };
+await run(`window.postMessage(${JSON.stringify(windows)}, '*'); return 1;`);
+await sleep(300);
+check('Windows PowerShell lines show one per line, and only the install page is a link', await run(`const fix = document.querySelector('.note .fix');
+  const links = [...fix.querySelectorAll('a')].map((a) => a.textContent);
+  const lines = fix.innerText.split('\\n');
+  return links.length === 1 && links[0] === ${JSON.stringify(page)} && lines.includes('irm https://awscli.amazonaws.com/v2/install.ps1 | iex') &&
+    lines.includes('aws configure');`));
 check('no errors on the page', errors.length === 0, errors.join(' | '));
 
 chrome.kill();

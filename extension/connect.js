@@ -33,7 +33,7 @@ h2{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
 .tag.wait{color:var(--vscode-editorWarning-foreground,#8A6516)}
 .note{padding:6px 0 6px 12px;border-left:2px solid var(--line);margin:6px 0;color:var(--dim);font-size:12px}
 .note b{color:var(--vscode-foreground);font-weight:600}
-.fix{display:block;color:var(--vscode-foreground);margin-top:2px}
+.fix{display:block;color:var(--vscode-foreground);margin-top:2px;white-space:pre-line}
 .reads{background:var(--soft);border-radius:6px;padding:10px 14px;font-size:12px;color:var(--dim);margin:0 0 6px}
 .reads li{margin:2px 0}.reads ul{margin:4px 0 0;padding-left:18px}
 button{font:inherit;border:0;border-radius:4px;padding:7px 16px;cursor:pointer}
@@ -60,6 +60,7 @@ a{color:var(--vscode-textLink-foreground);cursor:pointer}
 const vscode = acquireVsCodeApi();
 const main = document.getElementById('main');
 const log = document.getElementById('log');
+const LEDE = document.getElementById('lede').textContent;
 let found = null;
 let busy = false;
 
@@ -200,7 +201,7 @@ function checks(rows, title) {
 
 window.addEventListener('message', (e) => {
   const m = e.data;
-  if (m.type === 'finding') { busy = false; log.textContent = ''; document.getElementById('title').textContent = 'Connect your clouds'; finding(m.folders); }
+  if (m.type === 'finding') { busy = false; log.textContent = ''; document.getElementById('title').textContent = 'Connect your clouds'; document.getElementById('lede').textContent = LEDE; finding(m.folders); }
   if (m.type === 'found') { busy = false; show(m); }
   if (m.type === 'progress') { log.textContent += m.text + '\\n'; log.scrollTop = log.scrollHeight; }
   if (m.type === 'checks') { busy = false; checks(m.rows, m.title); }

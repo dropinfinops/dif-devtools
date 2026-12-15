@@ -70,7 +70,7 @@ def _last_line(text: str) -> str:
     return (lines[-1] if lines else "it didn't answer")[:200]
 
 
-def sign_ins(cfg: dict, run=_quiet_run, which=shutil.which) -> list:
+def sign_ins(cfg: dict, run=_quiet_run, which=cli.which) -> list:
     """Whether each cloud's sign-in works right now, checked with a call that reads nothing but who's signed in: one row per
     AWS profile a bill uses, and one for Azure and GCP. With no bills yet, every cloud whose CLI is here, so Connect can find
     them. An expired sign-in shows here with the command that renews it, before a pull fails on it."""
@@ -110,6 +110,25 @@ def sign_ins(cfg: dict, run=_quiet_run, which=shutil.which) -> list:
         return list(pool.map(one, jobs))
 
 
+# A copy of dif-engine's discover.AWS_POWERSHELL: AWS's own install script, then this window's PATH (the installer adds the CLI
+# to the user's PATH, which a window already open doesn't see), then the sign-in. Run as written on Windows 11 on 12-15.
+AWS_POWERSHELL = ("irm https://awscli.amazonaws.com/v2/install.ps1 | iex\n"
+                  '$env:Path += ";$env:LOCALAPPDATA\\Programs\\Amazon\\AWSCLIV2"\n'
+                  "aws configure")
+
+
+def install_fix(cloud: str, windows: Optional[bool] = None) -> str:
+    """Check setup's fix for a cloud CLI that isn't installed: its install page, and on Windows AWS's PowerShell lines. The page
+    comes first: Check setup links only a fix's first https address, and the script's must stay text to copy."""
+    windows = os.name == "nt" if windows is None else windows
+    fix = {"AWS": "Install the AWS CLI: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html",
+           "Azure": "Install the Azure CLI: https://learn.microsoft.com/cli/azure/install-azure-cli",
+           "GCP": "Install the Google Cloud CLI: https://cloud.google.com/sdk/docs/install"}[cloud]
+    if windows and cloud == "AWS":
+        fix += f" or in PowerShell:\n{AWS_POWERSHELL}\nthen press Check again."
+    return fix
+
+
 def checks() -> list:
     """Each thing DIF needs, as one row: working, missing with its one fix, or waiting. The editor's Check setup shows these."""
     rows = []
@@ -131,13 +150,10 @@ def checks() -> list:
     row("Runs on", "Browser for PDFs", bool(browser), browser or "missing",
         "" if browser else "Install Chrome, Edge or Chromium to save PDFs. Everything else works without one.")
     for tool, cloud in (("aws", "AWS"), ("az", "Azure"), ("bq", "GCP")):
-        found = shutil.which(tool)
+        found = cli.which(tool)
         used = any(update_cloud(b) == cloud for b in cfg.get("bills", []))
         if found or used:
-            row("Clouds", f"{cloud} CLI", bool(found), found or "missing",
-                "" if found else {"AWS": "Install the AWS CLI: https://aws.amazon.com/cli/",
-                                  "Azure": "Install the Azure CLI: https://aka.ms/installazurecli",
-                                  "GCP": "Install the Google Cloud CLI: https://cloud.google.com/sdk"}[cloud])
+            row("Clouds", f"{cloud} CLI", bool(found), found or "missing", "" if found else install_fix(cloud))
     for name, ok, text, fix in sign_ins(cfg):
         row("Sign-ins", name, ok, text, fix)
     statuses = {s.get("name"): s for s in (config.read_json("pulls.json", default={}) or {}).get("bills", [])}
@@ -190,7 +206,7 @@ def find_stacks(args: argparse.Namespace) -> int:
     found = stacks.find(args.folders)
     known = {os.path.abspath(os.path.expanduser(s.get("root", ""))) for s in config.load().get("stacks", [])}
     profiles = []
-    if shutil.which("aws") and any(s.get("s3_state") and not s.get("profile") for s in found["stacks"]):
+    if cli.which("aws") and any(s.get("s3_state") and not s.get("profile") for s in found["stacks"]):
         out = subprocess.run(cli.command(["aws", "configure", "list-profiles"]), capture_output=True, text=True)
         profiles = out.stdout.split()
     stacks.pick_profiles(found["stacks"], profiles)

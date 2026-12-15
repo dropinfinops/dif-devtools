@@ -1044,6 +1044,24 @@ class Checks(Home):
         self.assertIn("folder is gone", row["text"])
         self.assertIn("Press Connect", row["fix"])
 
+    def test_a_missing_aws_cli_on_windows_gets_the_powershell_lines_and_only_the_install_page_is_a_link(self):
+        windows, other = devtools.install_fix("AWS", windows=True), devtools.install_fix("AWS", windows=False)
+        first = windows.index("https://")
+        self.assertTrue(windows[first:].startswith("https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html "))
+        self.assertIn("\nirm https://awscli.amazonaws.com/v2/install.ps1 | iex\n", windows)
+        self.assertIn('\n$env:Path += ";$env:LOCALAPPDATA\\Programs\\Amazon\\AWSCLIV2"\n', windows)
+        self.assertTrue(windows.endswith("\naws configure\nthen press Check again."))
+        self.assertNotIn("irm", other)
+        self.assertNotIn("irm", devtools.install_fix("Azure", windows=True))
+        config.write_json({"stacks": [], "bills": [{"name": "AWS 9012", "folder": "~/x", "aws_s3": "s3://b/x/data/"}]}, "config.json")
+        real_which, real_sign_ins = devtools.cli.which, devtools.sign_ins
+        devtools.cli.which, devtools.sign_ins = (lambda tool: None), (lambda cfg: [])
+        try:
+            (row,) = [r for r in devtools.checks() if r["name"] == "AWS CLI"]
+        finally:
+            devtools.cli.which, devtools.sign_ins = real_which, real_sign_ins
+        self.assertEqual((row["ok"], row["fix"]), (False, devtools.install_fix("AWS")))
+
 
 if __name__ == "__main__":
     unittest.main()

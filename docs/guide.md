@@ -56,9 +56,9 @@ with the cloud sign-ins you already have.
 
 - **VS Code 1.106 or later** on macOS, Windows or Linux, on Intel/AMD or ARM. On Linux, VS Code itself needs glibc 2.28 or
   later (Ubuntu 20.04, Debian 10, RHEL 8 or newer).
-- **The CLI for each cloud you read, signed in.** AWS: the [AWS CLI v2](https://aws.amazon.com/cli/), signed in with
-  `aws configure sso` or keys. Azure: the [Azure CLI](https://aka.ms/installazurecli), signed in with `az login`. GCP: the
-  [Google Cloud CLI](https://cloud.google.com/sdk), signed in with `gcloud auth login` (it includes `bq`).
+- **The CLI for each cloud you read, signed in.** AWS: the [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), signed in with
+  `aws configure sso` or keys. Azure: the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), signed in with `az login`. GCP: the
+  [Google Cloud CLI](https://cloud.google.com/sdk/docs/install), signed in with `gcloud auth login` (it includes `bq`).
 - **Read access to a billing export** for each cloud. See [the billing exports dif reads](#the-billing-exports-dif-reads).
 - **For chat, optional:** [Claude Code](https://code.claude.com/docs/en/setup), signed in. The Claude Code extension for VS
   Code is enough; dif uses the agent it carries. Everything except chat works without it.
@@ -116,7 +116,7 @@ your organisation may grant the same reads another way.
 | Cloud | The export | Read access dif needs |
 |---|---|---|
 | AWS | A FOCUS 1.0 export: Billing and Cost Management > Data Exports > Create, "FOCUS 1.0 with AWS columns", Parquet, overwrite. It usually lives in the management (payer) account. CUR 2.0 and FOCUS 1.2 can't be read yet. | `bcm-data-exports:ListExports` and `GetExport` to find it, and `s3:ListBucket` and `s3:GetObject` on its bucket and prefix. `pricing:GetProducts` is optional: it prices the option not taken. |
-| Azure | A FOCUS cost export: Cost Management > Exports > Add > "Cost and usage (FOCUS)", Parquet, daily. It can sit on a subscription, a billing account or a billing profile. | A Cost Management read role at the export's scope (for example Cost Management Reader) to find it, and **Storage Blob Data Reader** on its storage account to read the files. If that storage account has a firewall, your network's public IP must be allowed. |
+| Azure | A FOCUS cost export: Cost Management > Exports > Add > "Cost and usage (FOCUS)", Parquet, daily. It can sit on a subscription, a billing account or a billing profile. | To find it, a Cost Management read role at the export's scope (for example Cost Management Reader), or **Reader** on the storage account it writes to: dif then finds it by its files. To read the files, **Storage Blob Data Reader** on that storage account or its container. If that storage account has a firewall, your network's public IP must be allowed. |
 | GCP | The BigQuery billing export: Billing > Billing export > BigQuery export. Standard works; detailed usage cost adds resource ids, so costs can reach your Terraform blocks. | **BigQuery Data Viewer** on the export's dataset, and **BigQuery Job User** on a project to run the queries. |
 
 Bills in another currency are converted to US dollars with the bill's own figures (Azure's USD columns, GCP's rate on each
@@ -128,7 +128,8 @@ row), never an outside rate. Anything the bill gives no rate for is left out and
    your subscription > Resource providers). Without it, Azure accepts an export and delivers nothing.
 2. Cost Management > Exports > **Add**. Pick **Cost and usage details (FOCUS)**, daily, month to date.
 3. Choose a storage account, a container and a folder, **Parquet**, and turn **overwrite** on, so each month is one copy.
-4. Give yourself **Storage Blob Data Reader** on that storage account.
+4. Give yourself **Storage Blob Data Reader** on that storage account. A reader that should see only this bill needs **Reader**
+   on the storage account and **Storage Blob Data Reader** on the container: dif then finds the export by its files.
 5. The first run arrives within a day. Then run **dif: Connect Your Clouds** to add it (see [adding a bill later](#adding-a-bill-later)).
 
 ## What dif reads, and what it never does
