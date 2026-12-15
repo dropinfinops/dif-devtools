@@ -99,7 +99,13 @@ def run_browser(args: list, timeout: int) -> None:
         quiet["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         quiet["start_new_session"] = True
-    proc = subprocess.Popen(args, **quiet)
+    # VS Code's processes on Windows carry the compatibility layer DetectorsAppHealth. Edge started with it quits at once and a
+    # second Edge prints a moment later, so the PDF looked missing. That one layer is dropped; any other stays.
+    env = dict(os.environ)
+    layers = [name for name in env.pop("__COMPAT_LAYER", "").split() if name.lower() != "detectorsapphealth"]
+    if layers:
+        env["__COMPAT_LAYER"] = " ".join(layers)
+    proc = subprocess.Popen(args, env=env, **quiet)
     try:
         proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:

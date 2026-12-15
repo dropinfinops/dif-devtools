@@ -1063,5 +1063,40 @@ class Checks(Home):
         self.assertEqual((row["ok"], row["fix"]), (False, devtools.install_fix("AWS")))
 
 
+class BrowserStart(unittest.TestCase):
+    """VS Code's processes on Windows carry __COMPAT_LAYER=DetectorsAppHealth. Edge started with it quits at once and a second
+    Edge prints a moment later, so the PDF looked missing."""
+
+    def started_env(self, layer):
+        seen = []
+
+        class Browser:
+            pid = 0
+
+            def __init__(self, args, **options):
+                seen.append(options.get("env", dict(os.environ)))
+
+            def wait(self, timeout=None):
+                return 0
+
+        real_popen, real_layer = subprocess.Popen, os.environ.get("__COMPAT_LAYER")
+        subprocess.Popen, os.environ["__COMPAT_LAYER"] = Browser, layer
+        try:
+            report.run_browser(["browser"], timeout=5)
+        finally:
+            subprocess.Popen = real_popen
+            if real_layer is None:
+                os.environ.pop("__COMPAT_LAYER", None)
+            else:
+                os.environ["__COMPAT_LAYER"] = real_layer
+        return seen[0]
+
+    def test_the_app_health_layer_never_reaches_the_browser(self):
+        self.assertIsNone(self.started_env("DetectorsAppHealth").get("__COMPAT_LAYER"))
+
+    def test_any_other_layer_does(self):
+        self.assertEqual(self.started_env("RunAsInvoker DetectorsAppHealth").get("__COMPAT_LAYER"), "RunAsInvoker")
+
+
 if __name__ == "__main__":
     unittest.main()
