@@ -36,9 +36,13 @@ report. There's one button, Why?, and its target always says which button, which
   and `dif-display.js` (tokens, charts, colours, number formats), and the decision row in `dif-decisions.css` and `.js`.
   Change every product's copy together.
   `dif_devtools/display.py` writes numbers exactly as the script does; `tests/formats.json` holds both to it.
-- The report shows decisions, not the bill: spend by service, team and month is Report Builder's job. `page.py` works out
-  every figure, label and sentence into `decisions.json`; the shared script only lays the rows out. Its `page` part holds no
-  local path, because the same rows go to Report Builder and Core.
+- Decision Tracking is a review of decisions, not the bill: spend by service, team and month is Report Builder's job.
+  `review.py` works out its page (`review` in `decisions.json`): what needs a person first, one line per decision, the
+  evidence when a row opens, how it's counted. `assets/review.js` and `review.css` draw it, DevTools' own. `page.py` writes
+  `page`, the rows Report Builder and Core draw with the shared script; Your Cloud Spend reads it, so its shape stays.
+  Neither holds a local path. The rows share ids, so one `targets` serves both.
+- Counting holds up when checked: a block the bills never held counts nothing; one that stopped billing counts only the
+  change its decision expected (all of it when the decision was to turn it off); On purpose counts only a rise on the bill.
 - Saved, Avoided and On purpose are never added together, and no total appears anywhere. An estimate carries a `~`
   wherever it's shown. A rise isn't red: coral marks the gap and "no decision".
 - Report pages stay one file: data, script, styles and fonts inline, no network. A row's buttons work in the editor only,

@@ -139,6 +139,14 @@ def _impact(r: Dict[str, Any], f: Fmt) -> Tuple[Parts, Parts, Optional[float]]:
         return [_t("Not counted", muted=True)], [_t(r.get("status") or "")], None
     if actual is None:
         return [_t("Next bill", muted=True)], [], None
+    if r.get("status") == dec.NOT_BILLED:
+        return [_t("Not counted", muted=True)], [_t("Not on the bill")], None
+    if r.get("stopped"):
+        # It counts less than its whole gap, so the figure is what it counts and no fork is drawn.
+        counted = r.get("counted_monthly") or 0.0
+        if counted > 0.004:
+            return [_t(f.m(counted)), _t(" saved", word=True)], [_t("stopped billing, counts the change it expected")], None
+        return [_t("Nothing to count", muted=True)], [_t("stopped billing")], None
     if other is None:
         return [_t(f.m(actual)), _t(" a month", word=True)], [], None
     if dec.same(actual, other):
@@ -164,6 +172,11 @@ def lens_for(r: Dict[str, Any], f: Fmt) -> str:
         return f"{kind}: {r.get('status')}"
     if r.get("expired"):
         return f"Avoided, expired {day(r.get('review'))}"
+    if r.get("status") == dec.NOT_BILLED:
+        return f"{kind}, not on the bill"
+    if r.get("stopped"):
+        counted = r.get("counted_monthly") or 0.0
+        return f"{kind}, stopped billing" + (f", counts {f.m(counted)}/mo" if counted > 0.004 else "")
     actual, other = r.get("actual_monthly"), r.get("instead_monthly")
     if actual is None:
         return f"{kind}, not on the bill yet"
@@ -267,7 +280,7 @@ def event_row(stack: str, last: str, members: List[Dict[str, Any]], f: Fmt) -> T
 
 
 def no_decision(blocks: List[Dict[str, Any]], records: List[Dict[str, Any]], roots: Dict[str, str], f: Fmt, threshold: float,
-                as_of: date) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, str]]:
+                as_of: date, move: Any = None, event: Any = None) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, str]]:
     """What moved with nothing on record. Blocks that stopped billing on the same day in one stack are grouped first, so a
     stack taken down reads as the one event it was; then each other block counts if it moved by the threshold or more."""
     found = unrecorded(blocks, records)
@@ -281,7 +294,7 @@ def no_decision(blocks: List[Dict[str, Any]], records: List[Dict[str, Any]], roo
         before = sum(b.get("prior_30d") or 0.0 for b in members)
         if len(members) < 2 or before < threshold - 1e-12:
             continue
-        row, target = event_row(stack, last, members, f)
+        row, target = (event or event_row)(stack, last, members, f)
         rows.append((before, row))
         targets[row["id"]] = target
         for b in members:
@@ -290,7 +303,7 @@ def no_decision(blocks: List[Dict[str, Any]], records: List[Dict[str, Any]], roo
     for b in found:
         if b.get("key") in done or abs(_change(b)) < threshold - 1e-12:
             continue
-        row, target, line = move_row(b, roots, f)
+        row, target, line = (move or move_row)(b, roots, f)
         rows.append((abs(_change(b)), row))
         targets[row["id"]] = target
         lens[b.get("key")] = line
@@ -299,9 +312,8 @@ def no_decision(blocks: List[Dict[str, Any]], records: List[Dict[str, Any]], roo
 
 # ---------- the example fork, until there's a real one -----------------------------------------------------------------
 
-def example(records: List[Dict[str, Any]], blocks: List[Dict[str, Any]], priced: Dict[str, Any], roots: Dict[str, str],
-            f: Fmt) -> Optional[Tuple[Dict[str, Any], Dict[str, Any], str]]:
-    """The block whose other option costs most more, from its real usage. Shown only while nothing on record is Avoided."""
+def pick_example(records: List[Dict[str, Any]], blocks: List[Dict[str, Any]], priced: Dict[str, Any]) -> Optional[Tuple[float, Dict[str, Any], Dict[str, Any]]]:
+    """The block whose other option costs most more, from its real usage. Only while nothing on record is Avoided."""
     if any(r.get("kind") == "avoided" and not r.get("unreadable") for r in records):
         return None
     by_id = {prices.block_id(b): b for b in blocks}
@@ -313,6 +325,13 @@ def example(records: List[Dict[str, Any]], blocks: List[Dict[str, Any]], priced:
             continue
         if best is None or gap > best[0]:
             best = (gap, b, alt)
+    return best
+
+
+def example(records: List[Dict[str, Any]], blocks: List[Dict[str, Any]], priced: Dict[str, Any], roots: Dict[str, str],
+            f: Fmt) -> Optional[Tuple[Dict[str, Any], Dict[str, Any], str]]:
+    """The block whose other option costs most more, from its real usage. Shown only while nothing on record is Avoided."""
+    best = pick_example(records, blocks, priced)
     if not best:
         return None
     gap, b, alt = best

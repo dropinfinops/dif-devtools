@@ -724,6 +724,7 @@ function openReport(row, column) {
   panel.webview.onDidReceiveMessage((message) => {
     if (message.type === "ready") panel.webview.postMessage({ type: "report", html: reportHtml() });
     if (message.type === "act") act(message);
+    if (message.type === "pdf") vscode.commands.executeCommand("dif.exportPdf");
     if (message.type === "rendered") {
       seen.rendered = message;
       if (reveal) panel.webview.postMessage({ type: "reveal", id: reveal });

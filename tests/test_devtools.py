@@ -15,7 +15,7 @@ from datetime import date, timedelta
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import dif_devtools  # noqa: E402
-from dif_devtools import blocks, card, config, decisions, display, page, prices, report, stacks  # noqa: E402
+from dif_devtools import blocks, card, config, decisions, display, page, prices, report, review, stacks  # noqa: E402
 import devtools  # noqa: E402
 
 BEDROCK = "Claude Haiku 4.5 (Amazon Bedrock Edition)"
@@ -144,6 +144,171 @@ class Prices(Home):
         tiers = {"product": {}, "terms": {"OnDemand": {"a": {"priceDimensions": {
             "1": {"beginRange": "0", "pricePerUnit": {"USD": "0.0000166667"}}, "2": {"beginRange": "6000000000", "pricePerUnit": {"USD": "0.000015"}}}}}}}
         self.assertEqual(prices.read_price(json.dumps({"PriceList": [json.dumps(tiers)]})), 0.0000166667)
+
+
+class Counting(Home):
+    """What a decision counts, judged on the bill alone, so the figure holds up when someone checks it."""
+
+    def test_a_block_never_on_the_bill_counts_nothing(self):
+        self.keep(kind="saved", date="2026-08-01", baseline_monthly=276.6, expected_monthly=138.3)
+        self.blocks(db_block(now=0.0, before=0.0, status="no_bill_line", months={}))
+        self.facts()
+        result = decisions.check()
+        record = result["records"][0]
+        self.assertEqual((record["counted_monthly"], record["status"], result["totals"]["saved_monthly"]), (None, decisions.NOT_BILLED, 0.0))
+        self.assertEqual(result["misses"], [], "a block the bill never saw doesn't test the estimate")
+
+    def test_a_block_that_stopped_billing_counts_only_the_change_its_decision_expected(self):
+        self.keep(kind="saved", date="2026-08-01", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(now=0.0, before=0.0, last_day="2026-08-20", months={"2026-07": 100.0, "2026-08": 60.0}))
+        self.facts()
+        result = decisions.check()
+        record = result["records"][0]
+        self.assertEqual((record["counted_monthly"], record["stopped"]), (60.0, "2026-08-20"))
+        self.assertTrue(record["status"].startswith("Stopped billing Aug 20"), record["status"])
+        self.assertEqual(result["misses"], [])
+
+    def test_turning_a_block_off_counts_its_whole_bill(self):
+        self.keep(kind="saved", date="2026-08-01", baseline_monthly=100.0, expected_monthly=0.0)
+        self.blocks(db_block(now=0.0, before=0.0, last_day="2026-08-01", months={"2026-07": 100.0, "2026-08": 3.2}))
+        self.facts()
+        self.assertEqual(decisions.check()["records"][0]["counted_monthly"], 100.0)
+
+    def test_an_estimate_on_a_block_that_stopped_billing_counts_nothing(self):
+        self.keep(kind="avoided", date="2026-08-01", rejected_monthly=500.0, baseline_monthly=None, expected_monthly=30.0)
+        self.blocks(db_block(now=0.0, before=0.0, last_day="2026-08-20", months={"2026-08": 20.0}))
+        self.facts()
+        self.assertEqual(decisions.check()["totals"]["avoided_monthly"], 0.0)
+
+    def test_on_purpose_counts_only_a_rise_that_is_on_the_bill(self):
+        self.keep(kind="accepted", baseline_monthly=48.9, expected_monthly=48.9)
+        self.blocks(db_block(days={"2026-10-02": 0.2, "2026-10-03": 0.2}, months={"2026-09": 48.9}))
+        self.facts()
+        result = decisions.check()
+        self.assertEqual(result["totals"]["accepted_monthly"], 0.0, "spend that went down isn't spend chosen on purpose")
+
+    def test_a_decision_past_its_review_date_is_due_until_reconfirmed(self):
+        self.keep(kind="saved", review="2026-10-01", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        self.assertTrue(decisions.check()["records"][0]["due"])
+        self.keep(kind="saved", review="2026-10-01", reconfirmed="2026-10-02", baseline_monthly=100.0, expected_monthly=40.0)
+        self.assertFalse(decisions.check()["records"][0]["due"])
+
+    def test_the_days_read_for_now_are_named(self):
+        self.keep(kind="saved", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        record = decisions.check()["records"][0]
+        self.assertEqual((record["now_from"], record["now_to"], record["now_days"]), ("2026-10-02", "2026-10-03", 2))
+
+    def test_a_record_names_the_commit_that_holds_it(self):
+        path = self.keep(kind="saved", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        self.assertEqual(decisions.check()["records"][0]["commit"], None, "not in a repo yet")
+        git = lambda *a: subprocess.run(["git", "-C", self.repo, *a], capture_output=True, text=True, check=True)
+        git("init", "-q")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "decide")
+        record = decisions.check()["records"][0]
+        self.assertRegex(record["commit"]["sha"], r"^[0-9a-f]{7,}$")
+        self.assertFalse(record["commit"]["changed"])
+        with open(path, "a") as fh:
+            fh.write("\nmore\n")
+        self.assertTrue(decisions.check()["records"][0]["commit"]["changed"])
+
+
+class Review(Home):
+    """Decision Tracking's own page: what needs a person first, one line per decision, the evidence when opened."""
+
+    def page(self):
+        return decisions.check()["review"]
+
+    def sec(self, review, sid):
+        return next((s for s in review["sections"] if s["id"] == sid), None)
+
+    def test_three_figures_and_the_count_to_review_never_a_total(self):
+        self.keep(kind="saved", what="Resize", baseline_monthly=100.0, expected_monthly=40.0)
+        self.keep(kind="avoided", what="Skip Multi-AZ", block="aws_db_instance.other", rejected_monthly=500.0, baseline_monthly=None)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}), db_block(address="aws_db_instance.other", key="k2", days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        review = self.page()
+        self.assertEqual([(c["label"], c["text"], c["basis"]) for c in review["strip"]],
+                         [("Saved", "$70.00", "a month · on the bill"), ("Avoided", "~$470.00", "a month · estimate"),
+                          ("On purpose", "$0.00", "a month · chosen"), ("To review", "0", "next review Jan 1")])
+        self.assertNotIn("total", json.dumps(review).lower())
+
+    def test_what_needs_a_person_comes_first_and_the_first_is_open(self):
+        self.keep(kind="saved", what="Resize", review="2026-10-02", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}), db_block(address="aws_db_instance.big", key="k2", name="big", now=50.0, before=10.0))
+        self.facts()
+        review = self.page()
+        rows = self.sec(review, "s-review")["rows"]
+        self.assertEqual([(r["reason"], r.get("open", False)) for r in rows], [("Review due Oct 2", True), ("No decision · last 30 days", False)])
+        self.assertEqual([a["act"] for a in rows[0]["actions"]], ["reconfirm", "change", "open"])
+        self.assertEqual(self.sec(review, "s-dec")["rows"], [])
+        self.assertEqual(self.text(review["head"]["say"]), "2 to review: 1 review due, 1 moved with no decision. The decision on record is holding.")
+
+    def test_a_decision_reads_in_one_line_and_opens_to_its_evidence(self):
+        self.keep(kind="saved", what="Resize", date="2026-09-01", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}, months={"2026-08": 100.0, "2026-09": 80.0, "2026-10": 4.0},
+                             lines=[line("USE1-InstanceUsage:db.t3.medium", 28.0, 720.0)]))
+        self.facts()
+        row = self.sec(self.page(), "s-dec")["rows"][0]
+        self.assertEqual((row["verdict"]["t"], self.text(row["say"])), ("Holding", "$4.29 a month on the bill, was $100.00. Holding 1 month."))
+        self.assertEqual((len(row["spark"]["v"]), row["spark"]["mark"], row["spark"]["part"]), (12, 10.0, True))
+        fields = {x["k"]: x.get("list") or self.text(x["v"]) for x in row["fields"]}
+        self.assertEqual(fields["Expected"], "$40.00 a month · when decided, Sep 1")
+        self.assertEqual(fields["Before"], "$100.00 a month · the bill before the decision, as recorded Sep 1")
+        self.assertEqual(fields["Now"], "$4.29 a month · from the bill Sep 20 – Oct 3, the newest 14 days, at a month's rate")
+        self.assertEqual(fields["Bill lines"], ["USE1-InstanceUsage:db.t3.medium · 720 u × $0.03889 = $28.00"])
+        self.assertEqual(fields["Record"], "decisions/aws_db_instance-db.md · not committed yet")
+
+    def test_the_days_since_a_recent_decision_are_named_as_such(self):
+        self.keep(kind="saved", what="Resize", date="2026-09-20", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        fields = {x["k"]: self.text(x.get("v")) for x in self.sec(self.page(), "s-dec")["rows"][0]["fields"]}
+        self.assertEqual(fields["Now"], "$4.62 a month · from the bill Sep 21 – Oct 3, the 13 days since the decision, at a month's rate")
+
+    def test_a_unit_price_keeps_four_significant_digits(self):
+        f = page.Fmt("USD")
+        self.assertEqual([review._rate(v, f) for v in (0.192, 0.0416, 0.000004, 0.0000123456, 3.5)], ["$0.192", "$0.0416", "$0.000004", "$0.00001235", "$3.50"])
+
+    def test_what_counts_nothing_is_one_quiet_line_each(self):
+        self.keep(kind="saved", date="2026-08-01", baseline_monthly=276.6, expected_monthly=138.3)
+        self.blocks(db_block(now=0.0, before=0.0, status="no_bill_line", months={}))
+        self.facts()
+        review = self.page()
+        row = self.sec(review, "s-quiet")["rows"][0]
+        self.assertEqual((row["compact"], row["verdict"]["t"], row["impact"]), (True, "Not on the bill", []))
+        self.assertEqual(self.sec(review, "s-dec")["empty"], "Nothing here counts on the bill yet.")
+        self.assertEqual(self.text(review["head"]["say"]), "Nothing to review. Of 1 decision, 1 not counted. Next review Jan 1.")
+
+    def test_the_report_draws_the_review_and_report_builder_keeps_its_page(self):
+        self.keep()
+        self.blocks(db_block())
+        self.facts()
+        data = decisions.check()
+        self.assertEqual((data["page"]["schema"], data["review"]["schema"]), (1, 2))
+        self.assertEqual([s["id"] for s in data["page"]["sections"]], ["s-dec", "s-acc"], "Report Builder's page is as it was")
+        html = report.render(data)
+        self.assertIn('"head":{"title":"Decision Tracking"', html)
+        self.assertIn('<meta name="dif-layout" content="review-2">', html)
+
+    def test_a_page_drawn_with_the_old_layout_is_redrawn(self):
+        self.keep()
+        self.blocks(db_block())
+        self.facts()
+        decisions.check()
+        report.build()
+        self.assertTrue(report.is_current())
+        with open(config.path("report.html")) as fh:
+            old = fh.read().replace('content="review-2"', 'content="review-1"')
+        with open(config.path("report.html"), "w") as fh:
+            fh.write(old)
+        self.assertFalse(report.is_current())
 
 
 class Page(Home):

@@ -35,13 +35,17 @@ the history, so the diff between commits shows what changed. A daily check compa
   counting at its review date unless someone reconfirms it.
 - **Accepted:** this costs more, on purpose, and here's why.
 
-**Decision Tracking,** a report of decisions, not of the bill (spend by service and month is Your Cloud Spend, from
-[Report Builder](../../dif-report-builder)).
-Saved, Avoided and On purpose, each its own figure and never added up; then what moved with no decision; then each
-decision as a fork, what could have been against what is. Each row opens to its record, and in the editor its buttons
-work: **Decide**, **Change**, **Reconfirm**, **Why?** and **Open** the block. It's current whenever you look, because
-Update and every recorded decision redraw it. It's a single HTML file with no network calls, plus a PDF, so it opens
-anywhere.
+**Decision Tracking,** a review of your decisions, not a report of the bill (spend by service and month is Your Cloud
+Spend, from [Report Builder](../../dif-report-builder)). One sentence and four figures open it: Saved, Avoided and On
+purpose, each its own figure and never added up, and how many wait for you. **To review** comes first: a decision whose
+review date came, spend that came back or ran over its estimate, and what moved with no decision. **Decided** gives each
+decision one line: where it stands (Holding, As chosen, Came back), one sentence from the bill, a year of its cost with the
+decision marked, and its figure. A row opens to its evidence: what could have been against what is, what was expected,
+the bill before and now with the days read, its bill lines, who decided, and the commit that holds the record. What the
+bill can't count (a block gone from the code, or one the bills never held) is one line each under **Not counted**, and
+**How it's counted** says how every figure is reached. In the editor the buttons work: **Decide**, **Change**,
+**Reconfirm**, **Why?** and **Open** the block. It's current whenever you look, because Update and every recorded
+decision redraw it. It's a single HTML file with no network calls, plus a PDF (its PDF button), so it opens anywhere.
 
 **Beside the code, quietly:** a line above each decided block says what the decision did ("Avoided ~$1.04/mo vs Claude
 Sonnet 4.5"), and above a block that moved with nothing on record, by how much. The status bar says plain **dif** until

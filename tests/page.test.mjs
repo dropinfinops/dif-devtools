@@ -32,7 +32,8 @@ days = {'2026-10-%02d' % d: 1.0 for d in range(18, 32)}
 def block(name, now=30.0, before=30.0, **extra):
     return dict({'address': 'aws_db_instance.' + name, 'stack': 'Platform', 'key': os.path.join(repo, 'main.tf') + '::aws_db_instance::' + name,
                  'file': os.path.join(repo, 'main.tf'), 'line': 1 + 'abcdefg'.index(name) * 2, 'name': name, 'type': 'aws_db_instance', 'status': 'billed',
-                 'effective_30d': now, 'prior_30d': before, 'days': days, 'lines': []}, **extra)
+                 'effective_30d': now, 'prior_30d': before, 'days': days, 'lines': [],
+                 'months': {'2026-%02d' % m: now for m in range(1, 11)}}, **extra)
 config.write_json({'window': {'from': '2026-10-02', 'to': '2026-10-31'}, 'blocks': [block(n) for n in 'abcd'] + [
     block('e', now=412.0, before=316.0), block('f', now=0.1, before=0.6, last_day='2026-10-09'), block('g', now=0.1, before=0.5, last_day='2026-10-09')]}, 'blocks.json')
 folder = os.path.join(repo, 'decisions')
@@ -121,7 +122,13 @@ await sleep(1500);
 const drawn = await run(`return (window.sent || []).find((m) => m.type === 'rendered') || null;`);
 check('the report drew inside the panel, with its own script', drawn && drawn.rows === 7 && drawn.actions > 0, JSON.stringify(drawn));
 check('the panel marks it as in the editor, so the row buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.acts .btn')).display !== 'none';`));
-check('every figure came from code: the strip says what decisions.json says', await run(`return [...d.querySelectorAll('.af .fig-l')].map((e) => e.textContent).join(' | ');`) === '$10.00 | ~$60.00 | +$15.00 | 2');
+check('every figure came from code: the strip says what decisions.json says', await run(`return [...d.querySelectorAll('.af .fig-l')].map((e) => e.textContent).join(' | ');`) === '$10.00 | ~$60.00 | +$15.00 | 3');
+check('each figure says what it rests on, and none is a total', await run(`return [...d.querySelectorAll('.af .bs')].map((e) => e.textContent).join(' | ');`)
+  === 'a month · on the bill | a month · estimate | a month · chosen | waiting for you');
+check('the page opens on what needs a person: the heading says it first', /^3 to review: /.test(await run(`return d.querySelector('.lede').textContent;`)));
+check('the first thing to review is open, with its evidence', await run(`const r = d.querySelector('#s-review details.dec'); return r.open && r.id === 'd-platform-aws-db-instance-d' && !!r.querySelector('.rec');`));
+check('a decision shows a year of its cost, the decision marked', await run(`const s = d.querySelector('#d-platform-aws-db-instance-a .sp svg'); return !!s && s.querySelectorAll('circle').length === 2;`));
+check('the PDF button is on the page and not on paper', await run(`return !!d.querySelector('.hd button.print');`));
 check('an estimate is underlined wherever it appears', await run(`return d.querySelectorAll('.af .est').length === 1 && !!d.querySelector('#d-platform-aws-db-instance-b .dd .est');`));
 check('an expired estimate is struck through', await run(`return getComputedStyle(d.querySelector('details.dec.expired .dd')).textDecorationLine === 'line-through';`));
 
@@ -132,11 +139,11 @@ check('the fork says what never happened', await run(`return d.querySelector('#d
 check('the person\'s words stay words', await run(`const w = d.querySelector('#d-platform-aws-db-instance-c'); w.open = true; return !w.querySelector('b') && w.textContent.includes('Checkout <b>cannot</b> go down.');`));
 
 // The menu jumps within the report.
-await click('.dif-rail .nav-a[href="#s-acc"]');
+await click('.dif-rail .nav-a[href="#s-method"]');
 let where = await still();
 check('a rail link keeps the report in place', where.url === 'about:srcdoc' && where.report, where.url);
-check('it marks the section', await run(`return d.querySelector('.dif-rail .nav-a[aria-current]')?.getAttribute('href') === '#s-acc';`));
-await click('.af[data-jump="s-moves"]');
+check('it marks the section', await run(`return d.querySelector('.dif-rail .nav-a[aria-current]')?.getAttribute('href') === '#s-method';`));
+await click('.af[data-jump="s-review"]');
 where = await still();
 check('a figure in the strip jumps to its section and keeps the report', where.url === 'about:srcdoc' && where.report, where.url);
 
@@ -152,6 +159,10 @@ await click('#m-platform-aws-db-instance-e > summary');
 await click('#m-platform-aws-db-instance-e .btn.pri');
 const act = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
 check("a person's click sends the action and the row", act && act.act === 'decide' && /^m-/.test(act.target) && !JSON.stringify(act).includes('/'), JSON.stringify(act));
+
+const pdfs = await sent('pdf');
+await click('.hd button.print');
+check("a person's click on the page's PDF asks the editor for the PDF", (await sent('pdf')) === pdfs + 1);
 
 for (const w of [380, 760, 1280]) {
   await width(w);
@@ -198,9 +209,9 @@ await run(`d.querySelector('button.print').click(); return 1;`);
 await sleep(300);
 await inReport(`window.difHost.pdf()`);
 await sleep(300);
-check('PDF clicked by a script, or called by the page itself, makes nothing', (await sent('pdf')) === 0);
+check('PDF clicked by a script, or called by the page itself, makes nothing', (await sent('pdf')) === pdfs + 1);
 await click('button.print');
-check("a person's click on PDF asks the editor for the PDF", (await sent('pdf')) === 1);
+check("a person's click on PDF asks the editor for the PDF", (await sent('pdf')) === pdfs + 2);
 check('the figures behind it come along, each a clean one-line pair, junk dropped',
   asked && JSON.stringify(asked.figures) === JSON.stringify([['Spend', '$12.00 (+5%)'], ['Line one Line two', 'x']]), JSON.stringify(asked && asked.figures));
 

@@ -31,6 +31,7 @@ NUMBERS = ("baseline_monthly", "expected_monthly", "rejected_monthly", "instead_
 FROM_THE_BILL = "Bill before the change"
 BEFORE = "Bill before the decision"
 NOT_YET = "Not on the bill yet"
+NOT_BILLED = "Not on the bill: nothing billed for this block in the bills read"
 NOT_FOUND = "Block not found"
 UNREADABLE = "Can't read this record"
 DUPLICATE = "Another file holds this block, not counted"
@@ -312,17 +313,46 @@ def in_code(r: Dict[str, Any]) -> bool:
     return False
 
 
-def _actual_monthly(block: Dict[str, Any], decided: date, as_of: date) -> Optional[float]:
-    """Only days after the decision count, so the reading is the new state rather than a blend of old and new.
+def _now(block: Dict[str, Any], decided: date, as_of: date, window: Dict[str, Any]) -> Tuple[Optional[float], Optional[str], Optional[str], int]:
+    """The bill now, at a month's rate, and the days it was read from.
 
+    Only days after the decision count, so the reading is the new state rather than a blend of old and new.
     A day with no bill line is a day at zero, so the average runs over every day read, not just the billed ones.
     A once-a-month charge isn't in the days, so it's added once rather than multiplied by the month.
+    Past 30 days with no bill line since the decision, it's the block's last 30 days.
     """
     days = {date.fromisoformat(d): v for d, v in (block.get("days") or {}).items()}
     after = [v for d, v in days.items() if decided < d <= as_of]
     if after:
-        return round(sum(after) / min((as_of - decided).days, RECENT_DAYS) * 30 + (block.get("monthly_30d") or 0), 4)
-    return round(block.get("effective_30d") or 0, 4) if (as_of - decided).days >= 30 else None
+        span = min((as_of - decided).days, RECENT_DAYS)
+        value = round(sum(after) / span * 30 + (block.get("monthly_30d") or 0), 4)
+        return value, (as_of - timedelta(days=span - 1)).isoformat(), as_of.isoformat(), span
+    if (as_of - decided).days >= 30:
+        return round(block.get("effective_30d") or 0, 4), window.get("from"), window.get("to") or as_of.isoformat(), 30
+    return None, None, None, 0
+
+
+def ever_billed(block: Optional[Dict[str, Any]]) -> bool:
+    """Whether the bills read hold any cost for the block: a month, a day, or either 30-day window."""
+    if not block:
+        return False
+    values = list((block.get("months") or {}).values()) + list((block.get("days") or {}).values())
+    values += [block.get("effective_30d") or 0, block.get("prior_30d") or 0]
+    return any(abs(v or 0) > 1e-9 for v in values)
+
+
+def _commit(path: str) -> Optional[Dict[str, Any]]:
+    """The commit that last wrote the record, and whether the file has changed since: the record's own audit trail."""
+    folder = os.path.dirname(path)
+    try:
+        log = subprocess.run(["git", "-C", folder, "log", "-1", "--format=%h %cs", "--", path], capture_output=True, text=True, timeout=10)
+        found = log.stdout.split()
+        if log.returncode or len(found) != 2:
+            return None
+        status = subprocess.run(["git", "-C", folder, "status", "--porcelain", "--", path], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {"sha": found[0], "day": found[1], "changed": bool(status.stdout.strip())}
 
 
 def _day(day: date) -> str:
@@ -362,16 +392,38 @@ def expired(r: Dict[str, Any], as_of: date) -> bool:
     return r.get("kind") == "avoided" and review is not None and as_of > review and not (reconfirmed and reconfirmed >= review)
 
 
-def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date) -> Dict[str, Any]:
+def due(r: Dict[str, Any], as_of: date) -> bool:
+    """A decision whose review date has come, for any kind, until someone reconfirms it on or after that date."""
+    review = date.fromisoformat(r["review"]) if r.get("review") else None
+    reconfirmed = date.fromisoformat(r["reconfirmed"]) if r.get("reconfirmed") else None
+    return review is not None and as_of >= review and not (reconfirmed and reconfirmed >= review)
+
+
+def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date, block: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """What the decision counts, judged on the bill alone, and conservatively: a figure that holds up when someone checks it.
+
+    A block the bills never held counts nothing. A block that stopped billing counts only the change its decision expected
+    (all of it, when the decision was to turn it off), because the bill can't say the decision did the rest. On purpose
+    counts only a rise that's on the bill."""
     decided = date.fromisoformat(r["date"])
     held = max(0, (as_of - decided).days // 30)
     expected = r.get("expected_monthly")
     other, est = instead_now(r, actual)
     out = dict(r, actual_monthly=actual, months_held=held, counted_monthly=None, instead_monthly=other, instead_est=est,
-               expired=expired(r, as_of))
+               expired=expired(r, as_of), due=due(r, as_of), stopped=None)
     if actual is None:
         return dict(out, status=_not_yet(decided, as_of))
+    if block is not None and not ever_billed(block):
+        return dict(out, status=NOT_BILLED)
     kind = r["kind"]
+    if block is not None and actual <= 1e-9:
+        last = block.get("last_day")
+        out["stopped"] = last or r["date"]
+        when = f"Stopped billing {_day(date.fromisoformat(last))}" if last else "Not billing since the decision"
+        if kind == "saved" and other is not None and expected is not None:
+            return dict(out, counted_monthly=round(max(0.0, other - max(expected, 0.0)), 4),
+                        status=f"{when}; counts only the change it expected" if expected >= 0.005 else f"{when}, as decided")
+        return dict(out, counted_monthly=0.0, status=f"{when}; nothing to count")
     if kind == "saved":
         over = expected is not None and actual > max(expected, 0.01) * TOLERANCE
         amount = (other if other is not None else 0.0) - actual
@@ -381,14 +433,14 @@ def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date) -> Dict[str
             return dict(out, status="Expired at review, reconfirm to count")
         amount = (other if other is not None else 0.0) - actual
         return dict(out, counted_monthly=round(amount, 4), status="Estimate, chosen option on the bill")
-    amount = actual - (other if other is not None else 0.0)
+    amount = max(0.0, actual - (other if other is not None else 0.0))
     over = expected is not None and actual > max(expected, 0.01) * TOLERANCE
     return dict(out, counted_monthly=round(amount, 4), status="Over the estimate" if over else "Within the estimate")
 
 
 def _checked(r: Dict[str, Any], as_of: date) -> Optional[float]:
     """How far the expected cost of the chosen option was from the bill, in percent, once the decision has 30 billed days."""
-    if r.get("actual_monthly") is None or not r.get("expected_monthly") or r.get("unreadable"):
+    if r.get("actual_monthly") is None or not r.get("expected_monthly") or r.get("unreadable") or r.get("stopped") or r.get("status") == NOT_BILLED:
         return None
     if (as_of - date.fromisoformat(r["date"])).days < CHECK_DAYS:
         return None
@@ -407,7 +459,7 @@ def _block_key(r: Dict[str, Any], block: Optional[Dict[str, Any]]) -> Optional[s
 
 def check() -> Dict[str, Any]:
     """Each decision against the bill. Designed to run daily, so a decision is a test that keeps running."""
-    from . import page  # the page reads these results, so it's loaded here rather than at the top
+    from . import page, review  # the pages read these results, so they're loaded here rather than at the top
 
     cfg = config.load()
     blocks = config.read_json("blocks.json", default={"blocks": []})
@@ -428,10 +480,11 @@ def check() -> Dict[str, Any]:
         elif not (block and block.get("file")) and not in_code(r):
             assessed = _unread(r, NOT_FOUND)
         else:
-            actual = _actual_monthly(block, date.fromisoformat(r["date"]), as_of) if block else None
-            assessed = _assess(r, actual, as_of)
+            actual, now_from, now_to, now_days = _now(block, date.fromisoformat(r["date"]), as_of, blocks.get("window") or {}) if block else (None, None, None, 0)
+            assessed = dict(_assess(r, actual, as_of, block), now_from=now_from, now_to=now_to, now_days=now_days)
         records.append(dict(assessed, key=_block_key(r, block), service=r.get("service") or (block or {}).get("service"),
-                            line=(block or {}).get("line"), address=(block or {}).get("address") or r.get("block")))
+                            line=(block or {}).get("line"), address=(block or {}).get("address") or r.get("block"),
+                            commit=None if r["unreadable"] else _commit(r["path"])))
     misses = [m for m in (_checked(r, as_of) for r in records) if m is not None]
     totals: Dict[str, float] = {}
     for kind in KINDS:
@@ -444,5 +497,7 @@ def check() -> Dict[str, Any]:
     result = {"as_of": as_of.isoformat(), "records": sorted(records, key=lambda r: r.get("date") or "", reverse=True), "totals": totals, "by_team": teams,
               "accuracy": f"±{sum(abs(m) for m in misses) / len(misses):.0f}%" if misses else None, "accuracy_count": len(misses), "misses": misses}
     result.update(page.build(result, blocks, document or {}, cfg, as_of))
+    # Decision Tracking's own page. `page` stays as Report Builder and Core read it.
+    result["review"] = review.build(result, blocks, document or {}, cfg, as_of)
     config.write_json(result, "decisions.json")
     return result

@@ -1,0 +1,61 @@
+/* Decision Tracking, the review page: DevTools' own, on top of the DIF display (tokens, type) and the shared decision row,
+   which it leaves as it is. Same theme as Your Cloud Spend: a serif title and sentence, mono labels, cream and paper.
+   Colour means attention only: coral for what waits on a person, amber for a look, green for holding, grey for quiet. */
+.dif-rv .hd{margin:2px 0 18px}
+.dif-rv .hd-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.dif-rv .h1{font:500 30px/1.15 var(--f-serif);letter-spacing:-.015em;margin:0;color:var(--text)}
+.dif-rv .hd>.eyebrow{display:block;margin:6px 0 0}
+.dif-rv .lede{font:400 18px/1.5 var(--f-serif);margin:12px 0 0;max-width:62ch;text-wrap:pretty;color:var(--text)}
+.dif-rv .lede .lead{font-weight:500}
+.dif-rv .print{flex-shrink:0;margin-top:6px}
+.dif-rv .ans{margin:0}
+.dif-rv .af{gap:3px;padding:14px 16px}
+.dif-rv .bs{font:400 11.5px/1.35 var(--f-ui);color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dif-rv .grp{margin-top:32px}
+.dif-rv .grp.top{margin-top:0}
+.dif-rv .gh{margin-bottom:10px}
+/* a row: why it waits, the decision, where it stands, its year, its figure */
+.dif-rv .dr{grid-template-columns:minmax(0,1fr) 112px minmax(92px,auto);gap:4px 20px;padding:13px 16px}
+.dif-rv details.dec.nd>.dr{padding-left:16px}
+.dif-rv details.dec.nd>.dr::before{display:none}
+.dif-rv .rs{font:500 10px/1.4 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--coral-ink);margin:0 0 3px}
+.dif-rv .dt{font-size:14.5px}
+.dif-rv .dl{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;margin-top:4px;font-size:13.5px;color:var(--text-2)}
+.dif-rv .vd{display:inline-block;font:600 11px/1.6 var(--f-ui);padding:0 8px;border-radius:var(--pill);white-space:nowrap}
+.dif-rv .vd.good{background:var(--green-soft);color:var(--green-ink)}
+.dif-rv .vd.attn{background:var(--amber-soft);color:var(--amber-ink)}
+.dif-rv .vd.due{background:var(--coral-soft);color:var(--coral-ink)}
+.dif-rv .vd.quiet{background:#F1EEE8;color:var(--text-3)}
+.dif-rv .ds{min-width:0;text-wrap:pretty}
+.dif-rv .dm{margin-top:4px}
+.dif-rv .sp{display:flex;align-items:center;justify-content:center;width:112px;height:30px}
+.dif-rv .sp svg{display:block}
+.dif-rv details.dec.qt .dt{color:var(--text-2)}
+.dif-rv details.dec.flat>.dr{cursor:default}
+.dif-rv details.dec.flat>.dr:hover{background:none}
+/* what counts nothing: one line each, the label on the right */
+.dif-rv details.dec.cp>.dr{grid-template-columns:minmax(0,1fr) auto;padding:10px 16px}
+.dif-rv details.dec.cp .dt{font-weight:500;font-size:13.5px;color:var(--text-2)}
+.dif-rv details.dec.cp .dm{margin-top:2px}
+.dif-rv .db>.say:first-child{margin:10px 0 0}
+/* opened: the evidence */
+.dif-rv .db{padding:4px 16px 16px}
+.dif-rv .rec{gap:7px;margin-top:14px}
+.dif-rv .rf{grid-template-columns:96px minmax(0,1fr)}
+.dif-rv .rn{display:block;font:400 11.5px/1.4 var(--f-ui);color:var(--text-3);margin-top:2px}
+.dif-rv .rec .loc{font-size:12px}
+.dif-rv .acts{margin-top:14px}
+/* how it's counted */
+.dif-rv .notes{margin:0 0 10px;padding:14px 18px 14px 34px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--paper);
+  color:var(--text-2);font-size:13.5px;display:grid;gap:5px}
+.dif-rv .notes li{padding-left:2px;text-wrap:pretty}
+.dif-rv .notes li::marker{color:var(--text-3)}
+@container dif (max-width:619px){.dif-rv .dr{grid-template-columns:minmax(0,1fr) auto}.dif-rv .sp{display:none}
+.dif-rv .h1{font-size:25px}.dif-rv .lede{font-size:16.5px}}
+@container dif (max-width:519px){.dif-rv .dr{padding:11px 12px}.dif-rv .db{padding:4px 12px 12px}.dif-rv .rf{grid-template-columns:minmax(0,1fr)}
+.dif-rv .bs{white-space:normal}}
+/* paper: every row its own card, so none is cut by a border running past the page; a heading stays with what follows it */
+@media print{.dif-rv .print{display:none!important}.dif-rv .grp.top{margin-top:16px}.dif-rv .hd{margin-bottom:12px}
+.dif-rv .rows{border:0;background:none;overflow:visible}
+.dif-rv .rows>details.dec,.dif-rv .rows>details.dec:first-child{border:1px solid var(--border);border-radius:var(--r-md);margin:0 0 10px;background:var(--paper);break-inside:avoid;overflow:hidden}
+.dif-rv .gh{break-after:avoid}.dif-rv .notes{break-inside:avoid}}

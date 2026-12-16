@@ -13,7 +13,7 @@ import signal
 import subprocess
 from typing import Any, Dict, Optional
 
-from . import __version__, config, display
+from . import __version__, config, display, review
 
 # The buttons on a row act in the editor, so they show only there. A copy passed on as a file or a PDF has none.
 PAGE_CSS = "[data-act]{display:none!important}.in-editor .acts [data-act]{display:inline-flex!important}"
@@ -32,9 +32,14 @@ def esc(text: Any) -> str:
     return html.escape(str(text))
 
 
+def _layout() -> str:
+    """The version and the layout the page was drawn with: a new layout redraws the page even within one version."""
+    return f'<meta name="dif-version" content="{__version__}"><meta name="dif-layout" content="review-{review.SCHEMA}">'
+
+
 def render(data: Dict[str, Any], masked: bool = False) -> str:
-    """The page, from decisions.json. Only `page` goes into it, which holds no local path, so the file can be passed on."""
-    page = data.get("page")
+    """The page, from decisions.json. Only `review` goes into it, which holds no local path, so the file can be passed on."""
+    page = data.get("review")
     if not page:
         raise ReportError("No decisions checked yet. Run: python3 devtools.py check")
     nav = "".join(f'<a class="nav-a" href="#{esc(sid)}"><span class="n">{esc(name)}</span></a>' for sid, name in page["nav"])
@@ -43,13 +48,13 @@ def render(data: Dict[str, Any], masked: bool = False) -> str:
     foot = (f'<footer class="foot"><span>{esc(page["foot"])}</span><span>Data through {esc(page["as_of"])}</span>'
             f'<span>Computed by code, not a model</span><span>dif DevTools {__version__}</span></footer>')
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<meta name="dif-version" content="{__version__}"><title>Decision Tracking</title><style>{display.stylesheet()}{PAGE_CSS}</style></head><body><div class="dif">'
-            f'<header class="dif-top">{_logo()}<div class="bar"></div><div class="sec">Decision Tracking</div>{tag}<div class="grow"></div>'
-            f'<div class="sec">As of {esc(page["as_of"])}</div></header>'
+            f'{_layout()}<title>Decision Tracking</title><style>{display.stylesheet()}{display.read_asset("review.css")}{PAGE_CSS}</style></head><body><div class="dif">'
+            f'<header class="dif-top">{_logo()}<div class="bar"></div><div class="sec">DevTools</div>{tag}<div class="grow"></div>'
+            f'<div class="sec">Through {esc(page["as_of"])}</div></header>'
             f'<details class="dif-menu"><summary>Sections</summary><nav>{nav}</nav></details>'
             f'<div class="dif-layout"><nav class="dif-rail">{nav}</nav><main class="dif-main"><div id="decisions"></div>{foot}</main></div></div>'
             f'<script type="application/json" id="dif-page">{payload}</script>'
-            f'<script>{display.script()}</script><script>{display.read_asset("report.js")}</script></body></html>')
+            f'<script>{display.script()}</script><script>{display.read_asset("review.js")}</script></body></html>')
 
 
 def is_current() -> bool:
@@ -59,13 +64,13 @@ def is_current() -> bool:
             head = fh.read(4096)
     except OSError:
         return False
-    return f'<meta name="dif-version" content="{__version__}">' in head
+    return _layout() in head
 
 
 def build() -> str:
     """Draw report.html from the last check of the decisions."""
     data = config.read_json("decisions.json")
-    if not data or "page" not in data:
+    if not data or (data.get("review") or {}).get("schema") != review.SCHEMA:
         from . import decisions
         data = decisions.check()
     target = config.path("report.html")
