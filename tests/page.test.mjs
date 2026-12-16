@@ -106,7 +106,6 @@ const click = async (selector) => {
   await sleep(400);
 };
 const sent = (type) => run(`return (window.sent || []).filter((m) => m.type === ${JSON.stringify(type)}).length;`);
-const still = () => run(`return { url: d ? d.URL : '(gone)', report: !!(d && d.querySelector('#s-answer')) };`);
 
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); if (!ok) failed++; };
@@ -120,34 +119,34 @@ await run(`window.postMessage({ type: 'report', html: ${JSON.stringify(report)} 
 await sleep(1500);
 
 const drawn = await run(`return (window.sent || []).find((m) => m.type === 'rendered') || null;`);
-check('the report drew inside the panel, with its own script', drawn && drawn.rows === 7 && drawn.actions > 0, JSON.stringify(drawn));
-check('the panel marks it as in the editor, so the row buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.acts .btn')).display !== 'none';`));
-check('every figure came from code: the strip says what decisions.json says', await run(`return [...d.querySelectorAll('.af .fig-l')].map((e) => e.textContent).join(' | ');`) === '$10.00 | ~$60.00 | +$15.00 | 3');
-check('each figure says what it rests on, and none is a total', await run(`return [...d.querySelectorAll('.af .bs')].map((e) => e.textContent).join(' | ');`)
-  === 'a month · on the bill | a month · estimate | a month · chosen | waiting for you');
-check('the page opens on what needs a person: the heading says it first', /^3 to review: /.test(await run(`return d.querySelector('.lede').textContent;`)));
-check('the first thing to review is open, with its evidence', await run(`const r = d.querySelector('#s-review details.dec'); return r.open && r.id === 'd-platform-aws-db-instance-d' && !!r.querySelector('.rec');`));
-check('a decision shows a year of its cost, the decision marked', await run(`const s = d.querySelector('#d-platform-aws-db-instance-a .sp svg'); return !!s && s.querySelectorAll('circle').length === 2;`));
-check('the PDF button is on the page and not on paper', await run(`return !!d.querySelector('.hd button.print');`));
-check('an estimate is underlined wherever it appears', await run(`return d.querySelectorAll('.af .est').length === 1 && !!d.querySelector('#d-platform-aws-db-instance-b .dd .est');`));
-check('an expired estimate is struck through', await run(`return getComputedStyle(d.querySelector('details.dec.expired .dd')).textDecorationLine === 'line-through';`));
+check('the page drew inside the panel, with its own script', drawn && drawn.rows === 6 && drawn.actions > 0, JSON.stringify(drawn));
+check('the panel marks it as in the editor, so the card buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.acts .btn')).display !== 'none';`));
+const lede = await run(`return d.querySelector('.lede').textContent;`);
+check('one sentence answers first, from code, and no figure is a total', lede
+  === 'Your decisions save $10.00 a month on the bill ($10.00 so far), avoid ~$60.00 a month, and add $15.00 a month on purpose. 3\u00a0things need a look.', JSON.stringify(lede));
+check('no squares of figures', await run(`return !d.querySelector('.af, .ans');`));
+check('what needs a look comes first, the first one open with its evidence', await run(`const r = d.querySelector('#s-look details.dcard'); return r.open && r.id === 'd-platform-aws-db-instance-d' && !!r.querySelector('.rec');`));
+check('a card says who made the call and when', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a'); return c.querySelector('.av').textContent + ' ' + c.querySelector('.wn').textContent + c.querySelector('.wd').textContent;`) === 'S Sam · Sep 1');
+check('could have been against what is, on its face', await run(`return [...d.querySelectorAll('#d-platform-aws-db-instance-b .br .bk')].map((e) => e.textContent).join(' | ');`) === 'Could have been | What is');
+check('an estimate is dashed and marked ~', await run(`const c = d.querySelector('#d-platform-aws-db-instance-b'); return !!c.querySelector('.br.could .bf.est') && c.querySelector('.br.could .bv').textContent === '~$90.00 a month' && !!c.querySelector('.res .est');`));
+check('the person\'s words stay words', await run(`const w = d.querySelector('#d-platform-aws-db-instance-c'); return !w.querySelector('.qt b') && w.querySelector('.qt').textContent.includes('Checkout <b>cannot</b> go down.');`));
+check('a reason drafted by dif says so', await run(`return d.querySelector('#d-platform-aws-db-instance-c .flag').textContent.startsWith('Drafted by dif');`));
+check('the PDF button is on the page', await run(`return !!d.querySelector('.hd button.print');`));
 
-// A row opens to its fork, drawn at the row's width.
-await click('#d-platform-aws-db-instance-b > summary');
-check('a row opens to its fork', await run(`return d.querySelector('#d-platform-aws-db-instance-b').open && !!d.querySelector('#d-platform-aws-db-instance-b .fk svg');`));
-check('the fork says what never happened', await run(`return d.querySelector('#d-platform-aws-db-instance-b .fk .gp').textContent;`) === '~$60.00 never billed');
-check('the person\'s words stay words', await run(`const w = d.querySelector('#d-platform-aws-db-instance-c'); w.open = true; return !w.querySelector('b') && w.textContent.includes('Checkout <b>cannot</b> go down.');`));
+// A card opens to its evidence, with a year of the block's cost.
+await click('#d-platform-aws-db-instance-a > summary');
+check('a card opens to its evidence', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a'); return c.open && [...c.querySelectorAll('.rf .eyebrow')].map((e) => e.textContent).includes('Now');`));
+check('the evidence shows a year of its cost, the decision marked', await run(`const s = d.querySelector('#d-platform-aws-db-instance-a .spk svg'); return !!s && s.querySelectorAll('circle').length === 2;`));
 
-// The menu jumps within the report.
-await click('.dif-rail .nav-a[href="#s-method"]');
-let where = await still();
-check('a rail link keeps the report in place', where.url === 'about:srcdoc' && where.report, where.url);
-check('it marks the section', await run(`return d.querySelector('.dif-rail .nav-a[aria-current]')?.getAttribute('href') === '#s-method';`));
-await click('.af[data-jump="s-review"]');
-where = await still();
-check('a figure in the strip jumps to its section and keeps the report', where.url === 'about:srcdoc' && where.report, where.url);
+// The filter keeps the cards that hold every word typed.
+await run(`const i = d.querySelector('.flt input'); i.value = 'haiku'; i.dispatchEvent(new Event('input')); return 1;`);
+check('the filter keeps only the cards that match', await run(`return [...d.querySelectorAll('details.dcard')].filter((c) => !c.hidden).map((c) => c.id).join(',') + ' ' + d.querySelector('.fc').textContent;`)
+  === 'd-platform-aws-db-instance-b 1 of 6');
+check('a section with nothing left is hidden', await run(`return d.querySelector('#s-look').hidden && !d.querySelector('#s-log').hidden;`));
+await run(`const i = d.querySelector('.flt input'); i.value = ''; i.dispatchEvent(new Event('input')); return 1;`);
+check('clearing the filter brings every card back', await run(`return [...d.querySelectorAll('details.dcard')].every((c) => !c.hidden) && d.querySelector('.fc').textContent === '';`));
 
-// Only a person's click reaches the editor, and it names the row, never a file.
+// Only a person's click reaches the editor, and it names the card, never a file.
 const before = await sent('act');
 await run(`d.querySelector('[data-act]').click(); return 1;`);
 await sleep(300);
@@ -158,7 +157,10 @@ check('an order posted by the report itself is ignored', (await sent('act')) ===
 await click('#m-platform-aws-db-instance-e > summary');
 await click('#m-platform-aws-db-instance-e .btn.pri');
 const act = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
-check("a person's click sends the action and the row", act && act.act === 'decide' && /^m-/.test(act.target) && !JSON.stringify(act).includes('/'), JSON.stringify(act));
+check("a person's click sends the action and the card", act && act.act === 'decide' && /^m-/.test(act.target) && !JSON.stringify(act).includes('/'), JSON.stringify(act));
+await click('#d-platform-aws-db-instance-a [data-act*="copy"]');
+const copied = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
+check('Copy for your review names the card, never the words', copied && copied.act === 'copy' && copied.target === 'd-platform-aws-db-instance-a' && Object.keys(copied).length === 3, JSON.stringify(copied));
 
 const pdfs = await sent('pdf');
 await click('.hd button.print');
@@ -167,22 +169,11 @@ check("a person's click on the page's PDF asks the editor for the PDF", (await s
 for (const w of [380, 760, 1280]) {
   await width(w);
   await sleep(500);
-  const fit = await run(`return { overflow: d.documentElement.scrollWidth - d.documentElement.clientWidth,
-    rail: getComputedStyle(d.querySelector('.dif-rail')).display, menu: getComputedStyle(d.querySelector('.dif-menu')).display };`);
+  const fit = await run(`return { overflow: d.documentElement.scrollWidth - d.documentElement.clientWidth, rail: !!d.querySelector('.dif-rail'), menu: !!d.querySelector('.dif-menu') };`);
   check(`${w}px: no sideways scroll`, fit.overflow <= 1, `${fit.overflow}px`);
-  check(`${w}px: ${w >= 1000 ? 'rail' : 'menu'} shows`, w >= 1000 ? fit.rail !== 'none' && fit.menu === 'none' : fit.menu !== 'none' && fit.rail === 'none');
+  check(`${w}px: one column, no section menu`, !fit.rail && !fit.menu);
 }
-
-// Narrow: the menu works the same way, and closes after the jump.
-await width(380);
-await sleep(300);
-await run(`d.defaultView.scrollTo(0, 0); return 1;`);
-await click('.dif-menu summary');
-const last = await run(`const links = d.querySelectorAll('.dif-menu .nav-a'); return links[links.length - 1].getAttribute('href');`);
-await click(`.dif-menu .nav-a[href="${last}"]`);
-where = await still();
-check('a menu link keeps the report in place', where.url === 'about:srcdoc' && where.report, where.url);
-check('the menu closes after the jump', await run(`return !d.querySelector('.dif-menu').open && d.defaultView.scrollY > 0;`));
+await width(1280);
 
 // The cost report in the same host: Report Builder's Ask buttons call window.difHost.ask(question, where, prompt).
 // A stand-in page with one such button, wired the way Report Builder's app.js wires it.

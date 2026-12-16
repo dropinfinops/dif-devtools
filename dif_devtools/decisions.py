@@ -358,17 +358,19 @@ def stopped(block: Dict[str, Any], as_of: date) -> bool:
 
 
 def _commit(path: str) -> Optional[Dict[str, Any]]:
-    """The commit that last wrote the record, and whether the file has changed since: the record's own audit trail."""
+    """The commit that last wrote the record: its author (who made the call, as git keeps it), whether it's signed (G or U:
+    a good signature), and whether the file has changed since. The record's own audit trail."""
     folder = os.path.dirname(path)
     try:
-        log = subprocess.run(["git", "-C", folder, "log", "-1", "--format=%h %cs", "--", path], capture_output=True, text=True, timeout=10)
-        found = log.stdout.split()
-        if log.returncode or len(found) != 2:
+        log = subprocess.run(["git", "-C", folder, "log", "-1", "--format=%h%x09%cs%x09%an%x09%G?", "--", path],
+                             capture_output=True, text=True, timeout=10)
+        found = log.stdout.strip().split("\t")
+        if log.returncode or len(found) != 4:
             return None
         status = subprocess.run(["git", "-C", folder, "status", "--porcelain", "--", path], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
-    return {"sha": found[0], "day": found[1], "changed": bool(status.stdout.strip())}
+    return {"sha": found[0], "day": found[1], "author": found[2], "signed": found[3] in ("G", "U"), "changed": bool(status.stdout.strip())}
 
 
 def _day(day: date) -> str:
@@ -515,5 +517,10 @@ def check() -> Dict[str, Any]:
     result.update(page.build(result, blocks, document or {}, cfg, as_of))
     # Decision Tracking's own page. `page` stays as Report Builder and Core read it.
     result["review"] = review.build(result, blocks, document or {}, cfg, as_of)
+    # Copy for your review: the editor copies the line from here, never from the page.
+    for section in result["review"]["sections"]:
+        for row in section.get("rows") or []:
+            if row.get("credit") and row["id"] in result["targets"]:
+                result["targets"][row["id"]]["credit"] = row["credit"]
     config.write_json(result, "decisions.json")
     return result

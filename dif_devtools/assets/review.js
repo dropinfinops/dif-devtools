@@ -1,8 +1,9 @@
-/* Decision Tracking, the review page: lays out what review.py worked out, and computes nothing. DevTools' own: Report
-   Builder and Core draw decisions with the shared row (dif-decisions.js), which this leaves as it is and borrows the fork and
-   the estimates' dots from. A printed page opens every row, so each one's evidence is on paper.
-   A row: { id, reason, title, verdict{t,tone}, say[], meta[], spark, impact[], compare[], fork, flags[], fields[], actions[],
-   none, expired, open, quiet, dots }. A text part: { t, est, word, muted, cls }. The person's words go in as text, never HTML. */
+/* Decision Tracking: lays out what review.py worked out, and computes nothing. DevTools' own; Report Builder and Core draw
+   decisions with the shared row (dif-decisions.js), which this leaves as it is. One card per decision, and each card is the
+   whole answer: when, who made the call, what was decided, what could have been against what is, and what that's worth.
+   A card opens to its evidence. A printed page opens every card. The person's words go in as text, never as HTML.
+   A card: { id, reason, when, who{name,initials,signed}, status{t,tone}, title, bars{rows[{k,v,t,note,est,side}],gap},
+   result[], tone, quote, drafted, flags[], meta[], fields[], spark, actions[], compact, none, open, search }. */
 (function () {
   'use strict';
   var NS = 'http://www.w3.org/2000/svg', LINE = '#3D5A80', INK = '#2D3142';
@@ -16,10 +17,9 @@
     return el;
   }
 
-  /* A year of a block's cost, word-sized: the decision a thin mark where it falls, the newest month dashed while it fills.
-     No axis and no labels: the figure beside it carries the number, and the line only says which way it went. */
+  /* A year of a block's cost, word-sized: the decision a thin mark where it falls, the newest month dashed while it fills. */
   function spark(el, s) {
-    var v = s.v || [], n = v.length, W = 112, Ht = 30, P = 3;
+    var v = s.v || [], n = v.length, W = 160, Ht = 34, P = 3;
     if (n < 2) return el;
     var hi = Math.max.apply(null, v.concat([0])), lo = Math.min.apply(null, v.concat([0])), rg = (hi - lo) || 1;
     var X = function (i) { return P + i * (W - 2 * P) / (n - 1); }, Y = function (x) { return Ht - P - (x - lo) / rg * (Ht - 2 * P - 2); };
@@ -39,167 +39,194 @@
     return el;
   }
 
-  function drawIn(d) {
-    if (d._drawn) return;
-    d._drawn = true;
-    var f = d.querySelector(':scope>.db>.fk'), s = d.querySelector(':scope>.db>.dots');
-    if (f && f._data) DIF.fork(f, f._data);
-    if (s && s._data) DIF.dots(s, s._data);
+  /* Could have been, against what is, on one scale. The gap is hatched: coral where cost never happened, ink where it was
+     added on purpose, grey once an estimate has expired. An estimate's outline is dashed. */
+  function bars(b) {
+    var box = H('div', 'bars'), top = Math.max.apply(null, b.rows.map(function (r) { return r.v; }).concat([0]));
+    if (!(top > 0)) return box;
+    var could = b.rows[0].v, is = b.rows[1].v;
+    b.rows.forEach(function (r) {
+      var row = H('div', 'br ' + r.side), track = H('span', 'bt'), bar = H('span', 'bf' + (r.est ? ' est' : ''));
+      bar.style.width = Math.max(r.v / top * 100, 0.6) + '%';
+      var gap = null;
+      if (r.side === 'could' && could > is) gap = { from: is / could * 100, cls: b.gap === 'expired' ? 'grey' : 'coral' };
+      if (r.side === 'is' && is > could) gap = { from: could / is * 100, cls: b.gap === 'none' ? 'coral' : 'ink' };
+      if (gap) { var h = H('span', 'bh ' + gap.cls); h.style.left = gap.from + '%'; bar.appendChild(h); }
+      track.appendChild(bar);
+      row.appendChild(H('span', 'bk', r.k));
+      row.appendChild(track);
+      row.appendChild(H('span', 'bv' + (r.est ? ' est' : ''), r.t));
+      if (r.note) row.appendChild(H('span', 'bn', r.note));
+      box.appendChild(row);
+    });
+    return box;
   }
 
-  /* One row reads in one line: why it's waiting (when it is), the decision, where it stands and one sentence from the bill,
-     its year, its figure. Opened: the fork, every line the figure stands on, and what a person can do. */
-  function row(r) {
-    // A row that counts nothing is one line: the decision and its label. Its sentence says why, once it's opened.
-    var cp = !!r.compact;
-    var d = H('details', 'dec' + (r.none ? ' nd' : '') + (r.expired ? ' expired' : '') + (r.quiet ? ' qt' : '') + (cp ? ' cp' : ''));
-    d.id = r.id;
+  function who(w, when) {
+    var el = H('span', 'who');
+    if (w) {
+      el.appendChild(H('span', 'av', w.initials));
+      el.appendChild(H('span', 'wn', w.name));
+    }
+    if (when) el.appendChild(H('span', 'wd', (w ? ' · ' : '') + when));
+    return el;
+  }
+
+  /* One card: the answer on its face, the evidence inside. */
+  function card(c) {
+    var d = H('details', 'dec dcard' + (c.compact ? ' cp' : '') + (c.none ? ' nd' : '') + (c.expired ? ' expired' : ''));
+    d.id = c.id;
     d.setAttribute('data-dec', '');
-    var s = H('summary', 'dr'), w = H('span', 'dw');
-    if (r.reason) w.appendChild(H('span', 'rs', r.reason));
-    w.appendChild(H('span', 'dt', r.title));
-    if (!cp && (r.verdict || (r.say && r.say.length))) {
-      var l = H('span', 'dl');
-      if (r.verdict) l.appendChild(H('span', 'vd ' + (r.verdict.tone || 'quiet'), r.verdict.t));
-      if (r.say && r.say.length) l.appendChild(parts(H('span', 'ds'), r.say));
-      w.appendChild(l);
+    d.setAttribute('data-search', c.search || '');
+    var s = H('summary', 'cd');
+    if (c.reason) s.appendChild(H('span', 'rs', c.reason));
+    if (c.who || c.when || c.status) {
+      var top = H('span', 'cd-top');
+      top.appendChild(who(c.who, c.when));
+      if (c.status) { var st = H('span', 'st ' + (c.status.tone || 'quiet')); st.appendChild(H('i')); st.appendChild(document.createTextNode(c.status.t)); top.appendChild(st); }
+      s.appendChild(top);
     }
-    if (r.meta && r.meta.length) {
-      var m = H('span', 'dm');
-      r.meta.forEach(function (p, i) { if (i) m.appendChild(document.createTextNode(' · ')); parts(m, [p]); });
-      w.appendChild(m);
+    s.appendChild(H('span', 'ttl', c.title));
+    if (!c.compact) {
+      if (c.bars) s.appendChild(bars(c.bars));
+      if (c.result && c.result.length) s.appendChild(parts(H('span', 'res ' + (c.tone || 'quiet')), c.result));
+      if (c.quote) s.appendChild(H('span', 'qt', '“' + c.quote + '”'));
     }
-    s.appendChild(w);
-    var v = H('span', 'dv');
-    if (cp) {
-      if (r.verdict) v.appendChild(H('span', 'vd ' + (r.verdict.tone || 'quiet'), r.verdict.t));
-    } else {
-      var sp = H('span', 'sp');
-      if (r.spark) spark(sp, r.spark);
-      s.appendChild(sp);
-      v.appendChild(parts(H('span', 'dd' + (r.quiet ? ' muted' : '')), r.impact));
-      if (r.compare && r.compare.length) v.appendChild(parts(H('span', 'dc'), r.compare));
-    }
-    s.appendChild(v);
+    var foot = H('span', 'cd-foot'), mt = H('span', 'mt');
+    (c.meta || []).forEach(function (p, i) { if (i) mt.appendChild(document.createTextNode(' · ')); parts(mt, [p]); });
+    foot.appendChild(mt);
+    foot.appendChild(H('span', 'ev', c.compact ? 'Why' : 'Evidence'));
+    s.appendChild(foot);
     d.appendChild(s);
     var b = H('div', 'db');
-    if (cp && r.say && r.say.length) b.appendChild(parts(H('p', 'say'), r.say));
-    if (r.fork) { var fk = H('div', 'fk'); fk._data = r.fork; b.appendChild(fk); }
-    if (r.dots) { var ds = H('div', 'dots'); ds._data = r.dots; b.appendChild(ds); }
-    (r.flags || []).forEach(function (t) { b.appendChild(H('div', 'flag', t)); });
-    if (r.fields && r.fields.length) {
-      var rec = H('div', 'rec');
-      r.fields.forEach(function (x) {
-        var f = H('div', 'rf'), k = H('span', 'rk'), val = H('span');
-        k.appendChild(H('span', 'eyebrow', x.k));
-        f.appendChild(k);
-        if (x.list) x.list.forEach(function (t, i) { if (i) val.appendChild(H('br')); val.appendChild(H('span', 'loc', t)); });
-        else parts(val, x.v);
-        if (x.note) val.appendChild(H('span', 'rn', x.note));
-        f.appendChild(val);
-        rec.appendChild(f);
-      });
-      b.appendChild(rec);
+    if (c.compact && c.result && c.result.length) b.appendChild(parts(H('p', 'say'), c.result));
+    if (c.drafted) b.appendChild(H('div', 'flag', 'Drafted by dif from the chat, not your words. Confirm or rewrite.'));
+    (c.flags || []).forEach(function (t) { if (t.indexOf('Drafted by dif') !== 0) b.appendChild(H('div', 'flag', t)); });
+    var rec = H('div', 'rec');
+    (c.fields || []).forEach(function (x) {
+      var f = H('div', 'rf'), val = H('span');
+      f.appendChild(H('span', 'eyebrow', x.k));
+      if (x.list) x.list.forEach(function (t, i) { if (i) val.appendChild(H('br')); val.appendChild(H('span', 'loc', t)); });
+      else parts(val, x.v);
+      if (x.note) val.appendChild(H('span', 'rn', x.note));
+      f.appendChild(val);
+      rec.appendChild(f);
+    });
+    if (c.spark) {
+      var f = H('div', 'rf'), val = H('span', 'spk');
+      f.appendChild(H('span', 'eyebrow', 'Each month'));
+      spark(val, c.spark);
+      val.appendChild(H('span', 'rn', 'a year of the block’s cost' + (c.spark.mark != null ? ', the decision marked' : '')));
+      f.appendChild(val);
+      rec.appendChild(f);
     }
+    if (rec.childNodes.length) b.appendChild(rec);
     var acts = H('div', 'acts');
-    (r.actions || []).forEach(function (a) {
+    (c.actions || []).forEach(function (a) {
       var e = H('button', a.primary ? 'btn pri' : a.link ? 'go' : 'btn', a.label);
       e.type = 'button';
-      e.setAttribute('data-act', JSON.stringify({ act: a.act, target: r.id }));
+      e.setAttribute('data-act', JSON.stringify({ act: a.act, target: c.id }));
       acts.appendChild(e);
     });
     b.appendChild(acts);
-    if (b.childNodes.length > 1 || acts.childNodes.length) d.appendChild(b);
-    else d.classList.add('flat');
-    if (r.open) d.open = true;
-    d.addEventListener('toggle', function () { if (d.open) drawIn(d); });
+    d.appendChild(b);
+    if (c.open) d.open = true;
     return d;
   }
 
-  /* The heading: the page's name and a PDF button, the bill it reads, one sentence with what needs a person first. */
-  function head(a, h) {
+  /* The heading: the page's name and a PDF button, the bill it reads, one sentence with the answer, and a filter. */
+  function head(el, h) {
     var hd = H('div', 'hd'), top = H('div', 'hd-top');
     top.appendChild(H('h1', 'h1', h.title));
     if (h.pdf) {
       var p = H('button', 'btn print', 'PDF');
       p.type = 'button';
-      p.title = 'Save this page as a PDF, every row open';
+      p.title = 'Save this page as a PDF, every card open';
       p.addEventListener('click', function () { if (window.difHost && typeof window.difHost.pdf === 'function') window.difHost.pdf(); else window.print(); });
       top.appendChild(p);
     }
     hd.appendChild(top);
     hd.appendChild(H('div', 'eyebrow', h.line));
     if (h.say && h.say.length) hd.appendChild(parts(H('p', 'lede'), h.say));
-    a.appendChild(hd);
+    el.appendChild(hd);
+    if (!h.filter) return null;
+    var bar = H('label', 'flt'), input = H('input');
+    input.type = 'search';
+    input.placeholder = 'Filter by block, file, person or reason';
+    input.setAttribute('aria-label', 'Filter decisions');
+    bar.appendChild(input);
+    var count = H('span', 'fc');
+    bar.appendChild(count);
+    el.appendChild(bar);
+    return { input: input, count: count };
   }
 
-  /* The page: heading, the three figures and the count to review (never a total), then each section. Jumps are made here,
-     not by the browser, so the page stays where it is inside the editor's frame. */
-  function review(el, page) {
+  /* The filter keeps the cards that hold every word typed, anywhere in what they say. */
+  function filtering(el, f) {
+    if (!f) return;
+    var cards = [].slice.call(el.querySelectorAll('details.dcard'));
+    f.input.addEventListener('input', function () {
+      var words = f.input.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+      cards.forEach(function (c) {
+        var hit = words.every(function (w) { return (c.getAttribute('data-search') || '').indexOf(w) >= 0; });
+        c.hidden = !hit;
+        if (hit) shown++;
+      });
+      [].forEach.call(el.querySelectorAll('section.grp[data-cards]'), function (s) { s.hidden = !s.querySelector('details.dcard:not([hidden])'); });
+      f.count.textContent = words.length ? shown + ' of ' + cards.length : '';
+    });
+  }
+
+  function page(el, pg) {
     el.innerHTML = '';
     el.classList.add('dif-dec', 'dif-rv');
     var a = H('section', 'grp top');
     a.id = 's-answer';
     a.setAttribute('data-sec', '');
-    head(a, page.head);
-    var ans = H('div', 'ans');
-    (page.strip || []).forEach(function (c) {
-      var x = H('a', 'af af-' + c.key);
-      x.href = '#' + c.href;
-      x.setAttribute('data-jump', c.href);
-      x.appendChild(H('span', 'eyebrow', c.label));
-      var fig = H('span', 'fig-l');
-      if (c.dot) fig.appendChild(H('span', 'mk'));
-      fig.appendChild(H('span', c.est ? 'est' : null, c.text));
-      x.appendChild(fig);
-      if (c.basis) x.appendChild(H('span', 'bs', c.basis));
-      ans.appendChild(x);
-    });
-    a.appendChild(ans);
+    var f = head(a, pg.head);
     el.appendChild(a);
-    (page.sections || []).forEach(function (sec) {
+    (pg.sections || []).forEach(function (sec) {
       var s = H('section', 'grp');
       s.id = sec.id;
       s.setAttribute('data-sec', '');
-      if (sec.title) {
+      if (sec.rows && sec.rows.length) s.setAttribute('data-cards', '');
+      var holder = s;
+      if (sec.fold) {
+        var fold = H('details', 'fold'), sum = H('summary', 'gh');
+        sum.appendChild(H('h2', 'h2', sec.title));
+        if (sec.note) sum.appendChild(H('span', 'muted', sec.note));
+        fold.appendChild(sum);
+        s.appendChild(fold);
+        holder = fold;
+      } else if (sec.title) {
         var gh = H('div', 'gh');
         gh.appendChild(H('h2', 'h2', sec.title));
         if (sec.note) gh.appendChild(H('span', 'muted', sec.note));
         s.appendChild(gh);
       }
-      if (sec.empty) s.appendChild(H('div', 'empty', sec.empty));
-      if (sec.notes && sec.notes.length) {
-        var ul = H('ul', 'notes');
-        sec.notes.forEach(function (t) { ul.appendChild(H('li', null, t)); });
-        s.appendChild(ul);
-      }
+      if (sec.empty) holder.appendChild(H('div', 'empty', sec.empty));
       if (sec.rows && sec.rows.length) {
-        var rows = H('div', 'rows');
-        sec.rows.forEach(function (r) { rows.appendChild(row(r)); });
-        s.appendChild(rows);
+        var rows = H('div', 'cards' + (sec.fold ? ' tight' : ''));
+        sec.rows.forEach(function (r) { rows.appendChild(card(r)); });
+        holder.appendChild(rows);
       }
       el.appendChild(s);
     });
-    el.addEventListener('click', function (e) {
-      var j = e.target.closest && e.target.closest('[data-jump]');
-      if (!j) return;
-      var t = document.getElementById(j.getAttribute('data-jump'));
-      if (!t) return;
-      e.preventDefault();
-      t.scrollIntoView({ block: 'start' });
-    });
-    [].forEach.call(el.querySelectorAll('details.dec[open]'), drawIn);
+    if (pg.notes && pg.notes.length) {
+      var ul = H('ul', 'notes');
+      pg.notes.forEach(function (t) { ul.appendChild(H('li', null, t)); });
+      el.appendChild(ul);
+    }
+    filtering(el, f);
     return el;
   }
 
-  var page = JSON.parse(document.getElementById('dif-page').textContent);
-  DIF.currency(page.currency);
-  if (document.documentElement.hasAttribute('data-print')) {
-    page.sections.forEach(function (s) { (s.rows || []).forEach(function (r) { r.open = true; }); });
-  }
-  review(document.getElementById('decisions'), page);
-  DIF.nav();
-  window.addEventListener('beforeprint', function () {
-    [].forEach.call(document.querySelectorAll('details.dec'), function (d) { if (!d.open) { d.open = true; drawIn(d); } });
-  });
+  var data = JSON.parse(document.getElementById('dif-page').textContent);
+  DIF.currency(data.currency);
+  var printing = document.documentElement.hasAttribute('data-print');
+  if (printing) data.sections.forEach(function (s) { (s.rows || []).forEach(function (r) { r.open = true; }); });
+  page(document.getElementById('decisions'), data);
+  if (printing) [].forEach.call(document.querySelectorAll('details.fold'), function (d) { d.open = true; });
+  if (DIF.nav) DIF.nav();
+  window.addEventListener('beforeprint', function () { [].forEach.call(document.querySelectorAll('details'), function (d) { d.open = true; }); });
 })();

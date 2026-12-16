@@ -698,6 +698,12 @@ async function act(message) {
     await showTalk(talk);
     return send(talk, `Why? · ${target.stack}`, lens.whyEventPrompt(target));
   }
+  if (message.act === "copy") {
+    // The line comes from this machine's decisions.json, worked out by code, never from the page.
+    if (!target.credit) return;
+    await vscode.env.clipboard.writeText(target.credit);
+    return vscode.window.showInformationMessage("dif: copied for your review. Paste it into a self-review, a PR or a wins channel.");
+  }
   if (!target.key) return;
   if (message.act === "open") return goToBlock(target.key);
   if (message.act === "why") return whyAt(target.key);

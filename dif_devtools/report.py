@@ -51,8 +51,9 @@ def render(data: Dict[str, Any], masked: bool = False) -> str:
             f'{_layout()}<title>Decision Tracking</title><style>{display.stylesheet()}{display.read_asset("review.css")}{PAGE_CSS}</style></head><body><div class="dif">'
             f'<header class="dif-top">{_logo()}<div class="bar"></div><div class="sec">DevTools</div>{tag}<div class="grow"></div>'
             f'<div class="sec">Through {esc(page["as_of"])}</div></header>'
-            f'<details class="dif-menu"><summary>Sections</summary><nav>{nav}</nav></details>'
-            f'<div class="dif-layout"><nav class="dif-rail">{nav}</nav><main class="dif-main"><div id="decisions"></div>{foot}</main></div></div>'
+            + (f'<details class="dif-menu"><summary>Sections</summary><nav>{nav}</nav></details>' if nav else '')
+            + f'<div class="dif-layout{"" if nav else " solo"}">' + (f'<nav class="dif-rail">{nav}</nav>' if nav else '')
+            + f'<main class="dif-main"><div id="decisions"></div>{foot}</main></div></div>'
             f'<script type="application/json" id="dif-page">{payload}</script>'
             f'<script>{display.script()}</script><script>{display.read_asset("review.js")}</script></body></html>')
 
