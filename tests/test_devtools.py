@@ -168,6 +168,25 @@ class Counting(Home):
         self.assertTrue(record["status"].startswith("Stopped billing Aug 20"), record["status"])
         self.assertEqual(result["misses"], [])
 
+    def test_a_block_billed_at_no_charge_is_on_the_bill(self):
+        """CloudFront in a free tier: bill lines with usage and no cost. It's on the bill, at $0.00, and still billing."""
+        self.keep(kind="accepted", date="2026-08-01", baseline_monthly=0.0, expected_monthly=0.0)
+        self.blocks(db_block(now=0.0, before=0.0, last_day="2026-10-03", months={"2026-09": 0.0, "2026-10": 0.0},
+                             lines=[dict(line("CA-Requests-Tier2-HTTPS", 0.0, 3005.0), rate=0.0)]))
+        self.facts()
+        record = decisions.check()["records"][0]
+        self.assertNotEqual(record["status"], decisions.NOT_BILLED)
+        self.assertIsNone(record["stopped"])
+        self.assertEqual(record["status"], "Within the estimate")
+
+    def test_a_block_with_no_cost_lately_stopped_only_once_its_last_line_is_days_old(self):
+        self.keep(kind="saved", date="2026-08-01", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(now=0.0, before=0.0, last_day="2026-10-02", months={"2026-07": 100.0, "2026-08": 60.0}))
+        self.facts()
+        self.assertIsNone(decisions.check()["records"][0]["stopped"], "a line yesterday: still billing, at $0")
+        self.blocks(db_block(now=0.0, before=0.0, last_day="2026-09-29", months={"2026-07": 100.0, "2026-08": 60.0}))
+        self.assertEqual(decisions.check()["records"][0]["stopped"], "2026-09-29")
+
     def test_turning_a_block_off_counts_its_whole_bill(self):
         self.keep(kind="saved", date="2026-08-01", baseline_monthly=100.0, expected_monthly=0.0)
         self.blocks(db_block(now=0.0, before=0.0, last_day="2026-08-01", months={"2026-07": 100.0, "2026-08": 3.2}))
@@ -264,6 +283,19 @@ class Review(Home):
         self.assertEqual(fields["Now"], "$4.29 a month · from the bill Sep 20 – Oct 3, the newest 14 days, at a month's rate")
         self.assertEqual(fields["Bill lines"], ["USE1-InstanceUsage:db.t3.medium · 720 u × $0.03889 = $28.00"])
         self.assertEqual(fields["Record"], "decisions/aws_db_instance-db.md · not committed yet")
+
+    def test_a_block_at_no_charge_shows_its_usage_as_the_evidence(self):
+        self.keep(kind="accepted", what="Keep the CDN", date="2026-08-01", baseline_monthly=0.0, expected_monthly=0.0)
+        self.blocks(db_block(now=0.0, before=0.0, last_day="2026-10-03", months={"2026-09": 0.0},
+                             lines=[dict(line("CA-Requests-Tier2-HTTPS", 0.0, 3005.0), rate=0.0, unit="Requests"),
+                                    dict(line("EU-DataTransfer-Out-Bytes", 0.0, 0.043606), rate=0.0, unit="GB")]))
+        self.facts()
+        review_ = self.page()
+        row = self.sec(review_, "s-dec")["rows"][0]
+        self.assertEqual((row["verdict"]["t"], self.text(row["say"])), ("As chosen", "On the bill at no charge, as chosen."))
+        fields = {x["k"]: x.get("list") for x in row["fields"]}
+        self.assertEqual(fields["Bill lines"], ["CA-Requests-Tier2-HTTPS · 3,005 Requests · no charge", "EU-DataTransfer-Out-Bytes · 0.04361 GB · no charge"])
+        self.assertIsNone(self.sec(review_, "s-quiet"))
 
     def test_the_days_since_a_recent_decision_are_named_as_such(self):
         self.keep(kind="saved", what="Resize", date="2026-09-20", baseline_monthly=100.0, expected_monthly=40.0)

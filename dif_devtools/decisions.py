@@ -25,13 +25,14 @@ DEFAULT_REVIEW_DAYS = 90
 TOLERANCE = 1.10
 CHECK_DAYS = 30  # an estimate is checked against the bill once a decision has this many billed days
 RECENT_DAYS = 14  # the facts keep this many days per resource
+STOPPED_DAYS = 3  # a block whose last bill line is at least this old has stopped billing
 FIELDS = ("kind", "what", "who", "team", "block", "file", "service", "date", "review", "baseline_monthly", "expected_monthly",
           "rejected_monthly", "instead", "instead_source", "instead_ratio", "why_by", "reconfirmed")
 NUMBERS = ("baseline_monthly", "expected_monthly", "rejected_monthly", "instead_ratio")
 FROM_THE_BILL = "Bill before the change"
 BEFORE = "Bill before the decision"
 NOT_YET = "Not on the bill yet"
-NOT_BILLED = "Not on the bill: nothing billed for this block in the bills read"
+NOT_BILLED = "Not on the bill: no bill line for this block in the bills read"
 NOT_FOUND = "Block not found"
 UNREADABLE = "Can't read this record"
 DUPLICATE = "Another file holds this block, not counted"
@@ -332,13 +333,28 @@ def _now(block: Dict[str, Any], decided: date, as_of: date, window: Dict[str, An
     return None, None, None, 0
 
 
-def ever_billed(block: Optional[Dict[str, Any]]) -> bool:
+def had_cost(block: Optional[Dict[str, Any]]) -> bool:
     """Whether the bills read hold any cost for the block: a month, a day, or either 30-day window."""
     if not block:
         return False
     values = list((block.get("months") or {}).values()) + list((block.get("days") or {}).values())
     values += [block.get("effective_30d") or 0, block.get("prior_30d") or 0]
     return any(abs(v or 0) > 1e-9 for v in values)
+
+
+def ever_billed(block: Optional[Dict[str, Any]]) -> bool:
+    """Whether the bills read hold the block at all: a cost, or a bill line with usage at no charge (a free tier, say)."""
+    if not block:
+        return False
+    if block.get("status") == "billed" or any((x.get("quantity") or 0) > 0 for x in block.get("lines") or []):
+        return True
+    return had_cost(block)
+
+
+def stopped(block: Dict[str, Any], as_of: date) -> bool:
+    """A block that had a cost and whose last bill line is days old. One still on the bill at $0 hasn't stopped."""
+    last = block.get("last_day")
+    return had_cost(block) and (not last or (as_of - date.fromisoformat(last)).days >= STOPPED_DAYS)
 
 
 def _commit(path: str) -> Optional[Dict[str, Any]]:
@@ -416,7 +432,7 @@ def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date, block: Opti
     if block is not None and not ever_billed(block):
         return dict(out, status=NOT_BILLED)
     kind = r["kind"]
-    if block is not None and actual <= 1e-9:
+    if block is not None and actual <= 1e-9 and stopped(block, as_of):
         last = block.get("last_day")
         out["stopped"] = last or r["date"]
         when = f"Stopped billing {_day(date.fromisoformat(last))}" if last else "Not billing since the decision"

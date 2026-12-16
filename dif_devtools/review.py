@@ -128,6 +128,10 @@ def verdict(r: Dict[str, Any]) -> Dict[str, str]:
     return {"t": "Holding", "tone": "good"}
 
 
+def _on_bill(actual: float, f: Fmt) -> str:
+    return "On the bill at no charge" if actual <= 1e-9 else f"{f.m(actual)} a month on the bill"
+
+
 def say(r: Dict[str, Any], f: Fmt) -> Parts:
     """The row's one sentence: what the bill says about the decision, in the decision's own terms."""
     status, kind = r.get("status") or "", r.get("kind")
@@ -135,7 +139,7 @@ def say(r: Dict[str, Any], f: Fmt) -> Parts:
     if _lost(r):
         return [_t(LOST.get(status, status + "."))]
     if status == dec.NOT_BILLED:
-        return [_t("Nothing billed for this block in the bills read, so nothing is counted.")]
+        return [_t("No bill line for this block in the bills read, so nothing is counted.")]
     if r.get("stopped"):
         when = f"Stopped billing {day(r['stopped'])}" if r["stopped"] != r.get("date") else "Not billing since the decision"
         if "counts only" in status:
@@ -150,15 +154,15 @@ def say(r: Dict[str, Any], f: Fmt) -> Parts:
             return [_t(f"Back up to {f.m(actual)} a month, against {f.m(expected)} expected.")]
         held = r.get("months_held") or 0
         was = f", was {f.m(other)}" if other is not None else ""
-        return [_t(f"{f.m(actual)} a month on the bill{was}." + (f" Holding {plural(held, 'month')}." if held else ""))]
+        return [_t(f"{_on_bill(actual, f)}{was}." + (f" Holding {plural(held, 'month')}." if held else ""))]
     if kind == "avoided":
         if other is None:
-            return [_t(f"{f.m(actual)} a month on the bill.")]
-        return [_t(f"{f.m(actual)} a month on the bill. {_short(r.get('instead')) or 'The option not taken'} would be "), f.maybe(other, est), _t(".")]
+            return [_t(f"{_on_bill(actual, f)}.")]
+        return [_t(f"{_on_bill(actual, f)}. {_short(r.get('instead')) or 'The option not taken'} would be "), f.maybe(other, est), _t(".")]
     if status == "Over the estimate":
         return [_t(f"{f.m(actual)} a month, over the {f.m(expected)} expected.")]
     was = f", was {f.m(other)}" if other is not None and not dec.same(actual, other) else ""
-    return [_t(f"{f.m(actual)} a month on the bill, as chosen{was}.")]
+    return [_t(f"{_on_bill(actual, f)}, as chosen{was}.")]
 
 
 def _quantity(value: Optional[float]) -> str:
@@ -177,15 +181,18 @@ def _rate(value: float, f: Fmt) -> str:
 
 
 def bill_lines(block: Optional[Dict[str, Any]], f: Fmt) -> List[str]:
-    """The block's largest bill lines in the window read: what was billed, how much of it, at what rate."""
-    lines = sorted((block or {}).get("lines") or [], key=lambda x: -abs(x.get("effective_cost") or 0))[:BILL_LINES]
+    """The block's largest bill lines in the window read: what was billed, how much of it, at what rate. A line with usage
+    and no cost (a free tier, say) is still on the bill, so it's listed as no charge."""
+    lines = [x for x in (block or {}).get("lines") or [] if abs(x.get("effective_cost") or 0) > 1e-9 or (x.get("quantity") or 0) > 0]
     out = []
-    for x in lines:
+    for x in sorted(lines, key=lambda x: (-abs(x.get("effective_cost") or 0), -(x.get("quantity") or 0)))[:BILL_LINES]:
         cost = x.get("effective_cost") or 0.0
+        what = f"{x.get('usage_type')} · {_quantity(x.get('quantity'))} {x.get('unit') or ''}"
         if abs(cost) < 1e-9:
+            out.append(" ".join(f"{what} · no charge".split()))
             continue
         rate = f" × {_rate(x['rate'], f)}" if (x.get("rate") or 0) > 0 and not x.get("monthly") else ""
-        out.append(" ".join(f"{x.get('usage_type')} · {_quantity(x.get('quantity'))} {x.get('unit') or ''}{rate} = {f.exact(cost)}".split()))
+        out.append(" ".join(f"{what}{rate} = {f.exact(cost)}".split()))
     return out
 
 
