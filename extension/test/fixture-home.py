@@ -21,6 +21,9 @@ NAT = f"arn:aws:ec2:us-east-1:{ACCOUNT}:natgateway/nat-0c1a2b3c4d5e6f708"
 ZONE = "arn:aws:route53:::hostedzone/ZDIFCISAMPLE"
 SUBSCRIPTION = "00000000-0000-0000-0000-0000000000c1"
 CAD = 1.4
+# FOCUS ServiceCategory by service, as AWS's own FOCUS export writes it (read from a real export, 12-16).
+CATEGORY = {"AmazonEC2": "Compute", "AWSLambda": "Compute", "AmazonRDS": "Databases", "AmazonS3": "Storage", "AmazonRoute53": "Networking",
+            "AmazonCloudFront": "Networking", "AmazonVPC": "Networking"}
 
 
 def aws_row(day, service, code, usage, cost, resource, unit="Hrs", qty=24.0, category="Usage"):
@@ -29,7 +32,7 @@ def aws_row(day, service, code, usage, cost, resource, unit="Hrs", qty=24.0, cat
             "chargeperiodend": f"{day + timedelta(days=1)} 00:00:00+00", "consumedquantity": qty, "pricingquantity": qty,
             "consumedunit": unit, "pricingunit": unit, "effectivecost": cost, "listcost": cost, "listunitprice": round(cost / qty, 6),
             "providername": "AWS", "publishername": "AWS", "regionid": "us-east-1", "resourceid": resource,
-            "servicecategory": "Networking" if code == "AmazonEC2" else "Storage", "servicename": service,
+            "servicecategory": CATEGORY.get(code, "Other"), "servicename": service,
             "subaccountid": ACCOUNT, "tags": "{}", "x_operation": "", "x_servicecode": code, "x_usagetype": usage}
 
 

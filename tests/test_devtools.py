@@ -288,10 +288,11 @@ class Review(Home):
         self.keep(kind="saved", what="Resize", date="2026-09-01", baseline_monthly=100.0, expected_monthly=40.0, instead="gp2, the setting it replaced",
                   instead_source="Bill before the change", rejected_monthly=100.0)
         self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}, months={"2026-08": 100.0, "2026-09": 80.0, "2026-10": 4.0},
-                             lines=[line("USE1-InstanceUsage:db.t3.medium", 28.0, 720.0)]))
+                             lines=[line("USE1-InstanceUsage:db.t3.medium", 28.0, 720.0)], service_category="Databases"))
         self.facts(as_of="2026-11-02")
         c = self.sec(self.page(), "s-log")["rows"][0]
-        self.assertEqual((c["title"], c["foot"]), ("Resize", {"when": "Sep 1", "where": "main.tf:1", "open": True}))
+        self.assertEqual((c["title"], c["foot"]), ("Resize", {"when": "Sep 1", "service": "Databases", "where": "main.tf:1", "open": True}))
+        self.assertIn("databases", c["search"], "the filter finds it by its category")
         for gone in ("who", "status", "quote", "meta", "reason"):
             self.assertNotIn(gone, c, "the face holds what could have been, what is and what it's worth, nothing else")
         self.assertEqual([(r["k"], r["t"], r.get("note")) for r in c["bars"]["rows"]], [("Could have been", "$100.00", None), ("What is", "$4.29", None)])
@@ -331,7 +332,8 @@ class Review(Home):
 
     def test_to_decide_comes_first_the_biggest_change_first_none_open_one_button_each(self):
         self.keep(kind="saved", what="Resize", baseline_monthly=100.0, expected_monthly=40.0)
-        self.blocks(db_block(days={"2026-10-02": 3.0, "2026-10-03": 3.0}), db_block(address="aws_db_instance.big", key="k2", name="big", now=150.0, before=10.0))
+        self.blocks(db_block(days={"2026-10-02": 3.0, "2026-10-03": 3.0}),
+                    db_block(address="aws_db_instance.big", key="k2", name="big", now=150.0, before=10.0, service_category="Networking"))
         self.facts()
         review_ = self.page()
         look = self.sec(review_, "s-look")
@@ -342,7 +344,8 @@ class Review(Home):
         self.assertEqual((moved["action"], [a["act"] for a in moved["inside"]]), ({"act": "decide", "label": "Decide"}, ["why"]))
         self.assertEqual(self.text(moved["result"]), "Up $140.00 a month")
         self.assertEqual([(r["k"], r["t"]) for r in moved["bars"]["rows"]], [("30 days before", "$10.00"), ("Last 30 days", "$150.00")])
-        self.assertEqual((moved["foot"], moved["fields"]), ({"when": "", "where": "main.tf:1", "open": True}, []))
+        self.assertEqual((moved["foot"], moved["fields"]), ({"when": "", "service": "Networking", "where": "main.tf:1", "open": True}, []))
+        self.assertIn("networking", moved["search"])
         self.assertEqual((back["action"]["act"], self.text(back["result"])), ("change", "Came back: $90.00 a month, $40.00 expected"))
         self.assertEqual((self.sec(review_, "s-log")["title"], self.sec(review_, "s-log")["rows"]), ("Decided", []))
         self.assertEqual(self.text(review_["head"]["say"]), "2 to decide. 1 decided: $10.00 a month saved.")
@@ -694,9 +697,9 @@ class Stack(unittest.TestCase):
     def test_cost_lands_on_the_owner_not_a_block_that_references_it(self):
         index = self.index(resource("aws_s3_object", "file", bucket="my-log-bucket", id="my-log-bucket/k"),
                            resource("aws_s3_bucket", "logs", bucket="my-log-bucket", id="my-log-bucket", arn="arn:aws:s3:::my-log-bucket"))
-        result, _ = blocks.join({"window": {}, "resources": [billed("my-log-bucket")], "without_id": []}, index)
+        result, _ = blocks.join({"window": {}, "resources": [billed("my-log-bucket", service_category="Storage")], "without_id": []}, index)
         hit = next(b for b in result["blocks"] if b["status"] == "billed")
-        self.assertEqual(hit["type"], "aws_s3_bucket")
+        self.assertEqual((hit["type"], hit["service_category"]), ("aws_s3_bucket", "Storage"), "the bill's FOCUS category rides on the block")
 
     def test_a_bill_arn_reaches_a_short_state_id(self):
         index = self.index(resource("aws_nat_gateway", "nat", id="nat-0abc123def"))

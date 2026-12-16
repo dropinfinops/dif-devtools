@@ -296,6 +296,8 @@ def _add_resource(block: Dict[str, Any], resource: Dict[str, Any]) -> None:
     if resource.get("last_day") and (not block["last_day"] or resource["last_day"] > block["last_day"]):
         block["last_day"] = resource["last_day"]
     block["service"] = block.get("service") or resource.get("service")
+    # FOCUS's ServiceCategory (Compute, Networking, Storage...), the same words on every cloud: what the filter finds a card by.
+    block["service_category"] = block.get("service_category") or resource.get("service_category")
     for month, value in resource["months"].items():
         block["months"][month] += value
     for day, value in (resource.get("days") or {}).items():

@@ -118,6 +118,11 @@ def so_far(r: Dict[str, Any], block: Optional[Dict[str, Any]], as_of: date) -> O
     return round(total, 2), len(keys), keys[0]
 
 
+def _foot(when: str, category: Optional[str], where: str, open_: bool) -> Dict[str, Any]:
+    """When and where a card stands: the day decided, the FOCUS category (Compute, Networking...), the file and line."""
+    return dict({"when": when, "where": where, "open": open_}, **({"service": category} if category else {}))
+
+
 # ---------- a decision ---------------------------------------------------------------------------------------------------
 
 def _quiet_line(r: Dict[str, Any], f: Fmt) -> Parts:
@@ -325,12 +330,13 @@ def card(r: Dict[str, Any], f: Fmt, block: Optional[Dict[str, Any]], window: Dic
     uncounted = lost or r.get("status") == dec.NOT_BILLED or (bool(r.get("stopped")) and (r.get("counted_monthly") or 0) <= 0.004)
     who = _who(r)
     service = r.get("service") or (block or {}).get("service") or ""
+    category = (block or {}).get("service_category") or ""
     out = {"id": rid, "date": r.get("date"), "title": title, "bars": bars(r, f), "result": line, "tone": tone,
-           "foot": {"when": day(r.get("date")), "where": where, "open": bool(r.get("key")) and not lost},
+           "foot": _foot(day(r.get("date")), category, where, bool(r.get("key")) and not lost),
            "inside": inside, "fields": evidence(r, block, window, f, sofar),
            "spark": spark((block or {}).get("months") or {}, as_of, f, r.get("date")), "compact": bool(uncounted and not why),
            "search": " ".join([title, who["name"], r.get("who") or "", where, r.get("block") or "", r.get("why") or "", r.get("kind") or "",
-                               text(line), r.get("stack") or "", service, why or ""]).lower()}
+                               text(line), r.get("stack") or "", service, category, why or ""]).lower()}
     if why:
         out.update(reason=why, action={"act": "change", "label": "Change"}, stake=stake(r))
         note = _notes(r, f)
@@ -362,9 +368,10 @@ def move_card(b: Dict[str, Any], roots: Dict[str, str], f: Fmt, as_of: date) -> 
     out = {"id": "m-" + slug(f"{b.get('stack')}-{b.get('address')}"), "none": True, "reason": "Moved with no decision", "stake": abs(now - before),
            "title": b.get("name") or b.get("address"), "bars": _move_bars(now, before, f), "tone": "due",
            "result": [_t(f"{'Up' if now > before else 'Down'} {f.m(abs(now - before))} a month")],
-           "foot": {"when": "", "where": where, "open": bool(b.get("file"))}, "fields": [], "spark": spark(b.get("months") or {}, as_of, f),
+           "foot": _foot("", b.get("service_category"), where, bool(b.get("file"))), "fields": [], "spark": spark(b.get("months") or {}, as_of, f),
            "action": {"act": "decide", "label": "Decide"}, "inside": [{"act": "why", "label": "Why?"}],
-           "search": " ".join([b.get("name") or "", b.get("address") or "", where, b.get("stack") or "", b.get("service") or "", "moved no decision"]).lower()}
+           "search": " ".join([b.get("name") or "", b.get("address") or "", where, b.get("stack") or "", b.get("service") or "",
+                               b.get("service_category") or "", "moved no decision"]).lower()}
     return out, {}, ""
 
 

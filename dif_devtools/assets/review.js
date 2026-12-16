@@ -3,7 +3,7 @@
    decided, could have been against what is, what that's worth), which opens to the evidence when clicked; the evidence;
    and a foot with when and where, and at most one button. The face holds no button or link, since it's the click that opens
    the card. A printed page opens every card. The person's words go in as text, never as HTML.
-   A card: { id, title, bars{rows[{k,v,t,est,side}],gap}, result[], tone, note[], foot{when,where,open}, action{act,label},
+   A card: { id, title, bars{rows[{k,v,t,est,side}],gap}, result[], tone, note[], foot{when,service,where,open}, action{act,label},
    inside[{act,label}], fields[], spark, compact, none, open, search }. */
 (function () {
   'use strict';
@@ -72,9 +72,13 @@
   /* When and where, and the card's one button. In the editor the file is a link to the block; on paper it's plain text. */
   function foot(c) {
     var ft = H('div', 'cd-foot'), mt = H('span', 'mt'), w = c.foot || {};
-    if (w.when) mt.appendChild(H('span', 'wd', w.when));
+    [w.when, w.service].forEach(function (t) {
+      if (!t) return;
+      if (mt.childNodes.length) mt.appendChild(document.createTextNode(' · '));
+      mt.appendChild(H('span', 'wd', t));
+    });
     if (w.where) {
-      if (w.when) mt.appendChild(document.createTextNode(' · '));
+      if (mt.childNodes.length) mt.appendChild(document.createTextNode(' · '));
       mt.appendChild(H('span', 'loc plain', w.where));
       if (w.open) { var o = button('go loc', w.where, 'open', c.id); o.title = 'Open ' + w.where; mt.appendChild(o); }
     }
