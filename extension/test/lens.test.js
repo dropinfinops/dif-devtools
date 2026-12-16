@@ -112,7 +112,8 @@ test("a block's line shows its decision, wherever the block stands", () => {
 
 test("the hover shows the decision with its reason, the estimate and the bill", () => {
   const text = lens.decisionHover({ ...decided, actual_monthly: 2 });
-  for (const part of ["Accepted: Waiting for the bill", "Keep the bucket", "A future repurpose", "Expected $0.0009 a month", "on the bill $2.00 a month", "review 2027-01-31"]) assert.ok(text.includes(part), part);
+  for (const part of ["Accepted: Waiting for the bill", "Keep the bucket", "A future repurpose", "Expected $0.0009 a month", "on the bill $2.00 a month"]) assert.ok(text.includes(part), part);
+  assert.ok(!text.includes("review"), "no review date: the bill is current");
 });
 
 test("a record with no reachable block is told apart", () => {

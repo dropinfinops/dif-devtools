@@ -31,8 +31,11 @@ code writes the file for you to commit. The agent never writes a file or a numbe
 the history, so the diff between commits shows what changed. A daily check compares each record with the bill:
 
 - **Saved:** spend went down, and the bill proves it.
-- **Avoided:** you rejected a costlier option. This stays a labelled estimate, is never added to Saved, and stops
-  counting at its review date unless someone reconfirms it.
+- **Avoided:** you rejected a costlier option. This stays a labelled estimate and is never added to Saved. It counts
+  while the block is on the bill: the option you rejected, priced at today's usage from a dated list price.
+
+There's no review date to pick or come back to. The bill is current after every Update, so a decision that stops holding
+shows on its own: spend that came back, or a cost over its estimate.
 - **Accepted:** this costs more, on purpose, and here's why.
 
 **Decision Tracking,** your decisions and what each one changed, not a report of the bill (spend by service and month
@@ -41,10 +44,10 @@ the bill. Then one card per decision, newest first, each answering the same ques
 the call (the author of the commit that holds the record), what was decided, **what could have been** against **what is**,
 and what that's worth, a month and so far. The person's own reason sits under it. Open a card for its evidence: what was
 expected, the bill before and now with the days read, its bill lines, a year of the block's cost, and the record's commit.
-What needs a look comes first: a review date that came, spend that came back, a cost that moved with nothing on record. What
+What needs a look comes first: spend that came back, a cost over its estimate, a cost that moved with nothing on record. What
 the bill can't count (a block gone from the code, or one the bills never held) is folded away at the end. Type in the filter
 to find a block, a file, a person or a word from a reason. In the editor the buttons work: **Decide**, **Change**,
-**Reconfirm**, **Why?**, **Open** the block, and **Copy for your review**, one line to paste into a self-review, a PR or a
+**Why?**, **Open** the block, and **Copy for your review**, one line to paste into a self-review, a PR or a
 wins channel. It's current whenever you look, because Update and every recorded decision redraw it. It's a single HTML file
 with no network calls, plus a PDF (its PDF button), so it opens anywhere.
 

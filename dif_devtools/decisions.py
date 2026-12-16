@@ -7,7 +7,9 @@ which is why there's no date in the name and no version list inside.
 A decision is a fork: what the bill says now, against the option not taken. Nobody types either number. "Now" is the bill.
 The option not taken is the bill before the change, or the same usage at the other option's list price (prices.py), or
 there's none. Three kinds, and they never add together. Saved is proven by the bill. Avoided is an estimate of a path not
-taken, so it stops counting at its review date unless reconfirmed. Accepted is spend chosen on purpose, with its reason.
+taken: it counts while the block is on the bill, the option not taken priced at today's usage from a dated list price.
+Accepted is spend chosen on purpose, with its reason. There's no review date: the bill is current, and a decision that stops
+holding shows there (spend came back, a cost over its estimate).
 """
 import glob
 import hashlib
@@ -21,13 +23,12 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from . import config, prices
 
 KINDS = ("saved", "avoided", "accepted")
-DEFAULT_REVIEW_DAYS = 90
 TOLERANCE = 1.10
 CHECK_DAYS = 30  # an estimate is checked against the bill once a decision has this many billed days
 RECENT_DAYS = 14  # the facts keep this many days per resource
 STOPPED_DAYS = 3  # a block whose last bill line is at least this old has stopped billing
-FIELDS = ("kind", "what", "who", "team", "block", "file", "service", "date", "review", "baseline_monthly", "expected_monthly",
-          "rejected_monthly", "instead", "instead_source", "instead_ratio", "why_by", "reconfirmed")
+FIELDS = ("kind", "what", "who", "team", "block", "file", "service", "date", "baseline_monthly", "expected_monthly",
+          "rejected_monthly", "instead", "instead_source", "instead_ratio", "why_by")
 NUMBERS = ("baseline_monthly", "expected_monthly", "rejected_monthly", "instead_ratio")
 FROM_THE_BILL = "Bill before the change"
 BEFORE = "Bill before the decision"
@@ -169,8 +170,8 @@ def _bare(value: str) -> str:
     return str(value).strip().strip('"').strip("[]").strip('"')
 
 
-def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "", service: str = "", team: str = "", review: str = "",
-          who: str = "", edit: Optional[Dict[str, Any]] = None, why_by: str = "", reconfirm: bool = False) -> Dict[str, Any]:
+def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "", service: str = "", team: str = "",
+          who: str = "", edit: Optional[Dict[str, Any]] = None, why_by: str = "") -> Dict[str, Any]:
     """What the block's file would hold, beside what it holds now. Writes nothing.
 
     Every number comes from the bill or a dated list price, worked out here. A new kind or a new `what` is a new decision, so its
@@ -184,11 +185,6 @@ def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "
         raise SystemExit("Say what was decided.")
     if not why.strip():
         raise SystemExit("A reason is what makes this worth recording.")
-    if review:
-        try:
-            date.fromisoformat(review)
-        except ValueError:
-            raise SystemExit("Review date must look like 2027-01-31.")
     target = os.path.join(folder, file_name(block))
     _refuse_link(folder, target)
     before = ""
@@ -197,8 +193,6 @@ def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "
             before = fh.read()
     old = parse(before) or {} if before else {}
     kept = old.get("kind") == kind and old.get("what") == _one_line(what)
-    if reconfirm and not kept:
-        raise SystemExit("Only the decision on record can be reconfirmed. Change it instead.")
     found = find_block(block, file)
     fork = fork_for(found, prices.cached(found) if found else None, edit)
     if kind == "avoided" and not (kept and old.get("rejected_monthly") is not None) and not fork["priced"]:
@@ -211,16 +205,14 @@ def draft(folder: str, kind: str, what: str, why: str, block: str, file: str = "
     except ValueError:      # Windows: the file is on another drive than the records
         rel = os.path.basename(file)
     fields = {"kind": kind, "what": what, "who": who or _git_user(folder), "team": team, "block": block, "file": rel, "service": service,
-              "date": today.isoformat(), "review": review or old.get("review") or (today + timedelta(days=DEFAULT_REVIEW_DAYS)).isoformat(),
+              "date": today.isoformat(),
               "baseline_monthly": fork["baseline"], "expected_monthly": fork["expected"], "rejected_monthly": fork["rejected"],
               "instead": fork["instead"], "instead_source": fork["source"], "instead_ratio": fork["ratio"], "why_by": why_by or None}
     if kept:
         fields.update({k: old.get(k) for k in ("who", "date", "baseline_monthly", "expected_monthly", "rejected_monthly", "instead",
-                                               "instead_source", "instead_ratio", "reconfirmed")})
+                                               "instead_source", "instead_ratio")})
         fields["who"] = fields["who"] or who or _git_user(folder)
         fields["date"] = fields["date"] or today.isoformat()
-    if reconfirm:
-        fields["reconfirmed"] = today.isoformat()
     return {"path": target, "before": before, "after": render(fields, why), "sha": _sha(before), "fields": fields, "ignored": ignored_by_git(target),
             "fork": fork}
 
@@ -249,8 +241,6 @@ def parse(text: str) -> Optional[Dict[str, Any]]:
     try:
         numbers = {key: float(out[key]) if out.get(key) else None for key in NUMBERS}
         date.fromisoformat(out.get("date", ""))
-        if out.get("review"):
-            date.fromisoformat(out["review"])
     except ValueError:
         return dict(out, unreadable=True, **{key: None for key in NUMBERS})
     return dict(out, unreadable=out.get("kind") not in KINDS, **numbers)
@@ -403,20 +393,6 @@ def instead_now(r: Dict[str, Any], actual: Optional[float]) -> Tuple[Optional[fl
     return None, False
 
 
-def expired(r: Dict[str, Any], as_of: date) -> bool:
-    """An avoided cost is an estimate, so it stops counting at its review date unless someone reconfirms it."""
-    review = date.fromisoformat(r["review"]) if r.get("review") else None
-    reconfirmed = date.fromisoformat(r["reconfirmed"]) if r.get("reconfirmed") else None
-    return r.get("kind") == "avoided" and review is not None and as_of > review and not (reconfirmed and reconfirmed >= review)
-
-
-def due(r: Dict[str, Any], as_of: date) -> bool:
-    """A decision whose review date has come, for any kind, until someone reconfirms it on or after that date."""
-    review = date.fromisoformat(r["review"]) if r.get("review") else None
-    reconfirmed = date.fromisoformat(r["reconfirmed"]) if r.get("reconfirmed") else None
-    return review is not None and as_of >= review and not (reconfirmed and reconfirmed >= review)
-
-
 def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date, block: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """What the decision counts, judged on the bill alone, and conservatively: a figure that holds up when someone checks it.
 
@@ -427,8 +403,7 @@ def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date, block: Opti
     held = max(0, (as_of - decided).days // 30)
     expected = r.get("expected_monthly")
     other, est = instead_now(r, actual)
-    out = dict(r, actual_monthly=actual, months_held=held, counted_monthly=None, instead_monthly=other, instead_est=est,
-               expired=expired(r, as_of), due=due(r, as_of), stopped=None)
+    out = dict(r, actual_monthly=actual, months_held=held, counted_monthly=None, instead_monthly=other, instead_est=est, stopped=None)
     if actual is None:
         return dict(out, status=_not_yet(decided, as_of))
     if block is not None and not ever_billed(block):
@@ -447,8 +422,6 @@ def _assess(r: Dict[str, Any], actual: Optional[float], as_of: date, block: Opti
         amount = (other if other is not None else 0.0) - actual
         return dict(out, counted_monthly=round(amount, 4), status="Spend came back" if over else f"Holding, {held} months" if held else "Holding")
     if kind == "avoided":
-        if out["expired"]:
-            return dict(out, status="Expired at review, reconfirm to count")
         amount = (other if other is not None else 0.0) - actual
         return dict(out, counted_monthly=round(amount, 4), status="Estimate, chosen option on the bill")
     amount = max(0.0, actual - (other if other is not None else 0.0))

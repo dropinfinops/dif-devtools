@@ -5,7 +5,7 @@ One card per decision, newest first, and each answers the same questions in the 
 was decided, what could have been against what is, and what that's worth (a month, and so far). The person's own reason
 sits under it, and the card opens to its evidence, so someone with no part in it can check the figure: what was expected,
 the bill before and now and the days read, the bill lines, a year of the block's cost, and the commit that holds the record.
-What needs a person (a review date that came, spend that came back, a cost that moved with nothing on record) comes first;
+What needs a person (spend that came back, a cost over its estimate, a cost that moved with nothing on record) comes first;
 what the bill can't count is folded away at the end. Nothing here holds a local path.
 
 It's its own page, beside `page` (page.py), which Your Cloud Spend, Report Builder and Core read and which doesn't change
@@ -120,8 +120,6 @@ def status(r: Dict[str, Any]) -> Dict[str, str]:
     st = r.get("status") or ""
     if _lost(r):
         return {"t": {dec.NOT_FOUND: "Gone from the code", dec.UNREADABLE: "Can't read the record"}.get(st, "Duplicate record"), "tone": "quiet"}
-    if r.get("expired"):
-        return {"t": "Expired", "tone": "due"}
     if st == dec.NOT_BILLED:
         return {"t": "Not on the bill", "tone": "quiet"}
     if r.get("stopped"):
@@ -160,7 +158,7 @@ def bars(r: Dict[str, Any], f: Fmt) -> Optional[Dict[str, Any]]:
         return None
     label = _short(r.get("instead")) or "the bill before the decision"
     note = label + (f" · {r['instead_source']}" if est and r.get("instead_source") else "")
-    gap = "expired" if r.get("expired") else "saved" if other > actual else "extra"
+    gap = "saved" if other > actual else "extra"
     return {"rows": [{"k": COULD, "v": round(other, 6), "t": ("~" if est else "") + f.m(other) + " a month", "note": note, "est": est, "side": "could"},
                      {"k": IS, "v": round(actual, 6), "t": f.m(actual) + " a month", "side": "is"}], "gap": gap}
 
@@ -175,8 +173,6 @@ def result(r: Dict[str, Any], f: Fmt, sofar: Optional[Tuple[float, int, str]]) -
         if sofar:
             line.append(_t(f" {f.m(sofar[0])} so far, over {plural(sofar[1], 'whole month')}.", muted=True))
         return line, "good" if (r.get("counted_monthly") or 0) > 0.004 else "quiet"
-    if r.get("expired"):
-        return [_t(f"Estimate expired {day(r.get('review'))}. Reconfirm it to count it again.")], "due"
     if r.get("status") == "Spend came back":
         return [_t(f"Came back: {f.m(actual)} a month, against {f.m(expected)} expected.")], "attn"
     if other is None or dec.same(actual, other):
@@ -291,10 +287,6 @@ def evidence(r: Dict[str, Any], block: Optional[Dict[str, Any]], window: Dict[st
     after = []
     if who["recorded"] and who["recorded"] != who["name"]:
         after.append(f"recorded as {who['recorded']}")
-    if r.get("review"):
-        after.append(f"review {day(r.get('review'))}")
-    if r.get("reconfirmed"):
-        after.append(f"reconfirmed {day(r['reconfirmed'])}")
     if after:
         decided.append(_t(" · " + " · ".join(after), muted=True))
     fields.append({"k": "Decided", "v": decided})
@@ -307,10 +299,6 @@ def reason(r: Dict[str, Any]) -> Optional[str]:
     """Why a decision needs a look, or None when it doesn't."""
     if _lost(r):
         return None
-    if r.get("expired"):
-        return f"Estimate expired {day(r.get('review'))}"
-    if r.get("due"):
-        return f"Review due {day(r.get('review'))}"
     if r.get("status") == "Spend came back":
         return "Spend came back"
     if r.get("status") == "Over the estimate":
@@ -320,7 +308,7 @@ def reason(r: Dict[str, Any]) -> Optional[str]:
 
 def credit(title: str, where: str, r: Dict[str, Any], line: Parts, providers: List[str]) -> Optional[str]:
     """One plain line to paste into a self-review, a brag document or a wins channel: what, where, when, the figure, who."""
-    if r.get("kind") not in ("saved", "avoided") or not (r.get("counted_monthly") or 0) > 0.004 or r.get("expired"):
+    if r.get("kind") not in ("saved", "avoided") or not (r.get("counted_monthly") or 0) > 0.004:
         return None
     commit = r.get("commit") or {}
     ref = ", ".join(x for x in (where, f"commit {commit['sha']}" if commit.get("sha") else "", long_day(r["date"])) if x)
@@ -349,10 +337,7 @@ def card(r: Dict[str, Any], f: Fmt, block: Optional[Dict[str, Any]], window: Dic
         meta.append(_t("Check", cls="chk"))
     actions = []
     if not _lost(r):
-        if why and why.startswith(("Review due", "Estimate expired")):
-            actions += [{"act": "reconfirm", "label": "Still holds: reconfirm", "primary": True}, {"act": "change", "label": "Change"}]
-        else:
-            actions.append({"act": "change", "label": "Change", "primary": bool(why)})
+        actions.append({"act": "change", "label": "Change", "primary": bool(why)})
         if r.get("key"):
             actions.append({"act": "open", "label": f"Open {where}", "link": True})
     share = credit(title, where, r, line, providers)
@@ -364,7 +349,7 @@ def card(r: Dict[str, Any], f: Fmt, block: Optional[Dict[str, Any]], window: Dic
            "bars": bars(r, f), "result": line, "tone": tone, "quote": r.get("why") or "", "drafted": r.get("why_by") == "dif",
            "flags": checks, "meta": meta, "fields": evidence(r, block, window, f, sofar),
            "spark": spark((block or {}).get("months") or {}, as_of, f, r.get("date")), "actions": actions,
-           "expired": bool(r.get("expired")), "compact": bool(uncounted and not why),
+           "compact": bool(uncounted and not why),
            "search": " ".join([title, who["name"], r.get("who") or "", where, r.get("block") or "", r.get("why") or "", r.get("kind") or "",
                                status(r)["t"], r.get("stack") or ""]).lower()}
     if why:
@@ -440,7 +425,7 @@ def example_card(records: List[Dict[str, Any]], blocks: List[Dict[str, Any]], pr
 
 # ---------- the page -----------------------------------------------------------------------------------------------------
 
-def lede(totals: Dict[str, float], sofar: float, look: int, decided: int, next_review: Optional[str], f: Fmt) -> Parts:
+def lede(totals: Dict[str, float], sofar: float, look: int, decided: int, f: Fmt) -> Parts:
     """The page in one sentence: what the decisions are worth on the bill, then whether anything needs a look."""
     saved, avoided, chosen = totals.get("saved_monthly") or 0.0, totals.get("avoided_monthly") or 0.0, totals.get("accepted_monthly") or 0.0
     clauses: List[Parts] = []
@@ -464,8 +449,6 @@ def lede(totals: Dict[str, float], sofar: float, look: int, decided: int, next_r
         said = [_t("No decisions yet. Press Decide on a block, and it lands here: what could have been, what is, when, and who made the call.")]
     if look:
         said.append(_t(" " + plural(look, 'thing needs', 'things need').replace(" ", "\u00a0", 1) + " a look."))
-    elif decided and next_review:
-        said.append(_t(f" Nothing needs a look; the next review is {day(next_review)}."))
     return said
 
 
@@ -512,7 +495,6 @@ def build(result_: Dict[str, Any], blocks_doc: Dict[str, Any], document: Dict[st
     priced = (config.read_json("prices.json", default={}) or {}).get("blocks") or {}
     shown = example_card(result_["records"], blocks, priced, roots, f, as_of)
 
-    upcoming = sorted(r["review"] for r in records if r.get("review") and not r.get("unreadable") and not _lost(r) and r["review"] > as_of.isoformat())
     decided = len(log) + len(quiet) + sum(1 for c in look if not c.get("none"))
     sections = []
     if look:
@@ -527,7 +509,7 @@ def build(result_: Dict[str, Any], blocks_doc: Dict[str, Any], document: Dict[st
         sections.append({"id": "g-example", "title": "An option dif priced for you", "rows": [shown], "note": "not recorded"})
     return {"schema": SCHEMA, "as_of": as_of.isoformat(), "currency": source.get("currency", "USD"),
             "head": {"title": "Decision Tracking", "line": f"Bill through {long_day(as_of.isoformat())} · {source.get('currency', 'USD')}",
-                     "say": lede(result_["totals"], sofar_total, len(look), decided, upcoming[0] if upcoming else None, f), "pdf": True,
+                     "say": lede(result_["totals"], sofar_total, len(look), decided, f), "pdf": True,
                      "filter": decided + len(moves) > 3},
             "sections": sections, "notes": notes(result_.get("misses") or [], providers, as_of), "nav": [],
             "foot": f"~ estimate. Everything else is from {_bills(providers)}."}

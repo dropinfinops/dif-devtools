@@ -105,15 +105,13 @@ def flags(r: Dict[str, Any], f: Fmt) -> List[str]:
     return out
 
 
-def _fork(kind: str, current: float, other: float, label: str, est: bool, expired: bool, f: Fmt, none: bool = False) -> Optional[Dict[str, Any]]:
+def _fork(kind: str, current: float, other: float, label: str, est: bool, f: Fmt, none: bool = False) -> Optional[Dict[str, Any]]:
     """Two bars on one scale: now, and the option not taken. The gap between them is the point of the page."""
     if max(current, other) <= 0 or dec.same(current, other):
         return None
     gap = other - current
     if gap > 0:
-        if expired:
-            hatch, grey, text = "expired", True, "expired, not counted"
-        elif none:
+        if none:
             hatch, grey, text = "coral", True, f"{f.m(gap)} less, no decision"
         elif kind == "avoided":
             hatch, grey, text = "coral", False, f"~{f.m(gap)} never billed"
@@ -170,8 +168,6 @@ def lens_for(r: Dict[str, Any], f: Fmt) -> str:
     kind = KIND_NAMES.get(r.get("kind") or "", "Decision")
     if _lost(r):
         return f"{kind}: {r.get('status')}"
-    if r.get("expired"):
-        return f"Avoided, expired {day(r.get('review'))}"
     if r.get("status") == dec.NOT_BILLED:
         return f"{kind}, not on the bill"
     if r.get("stopped"):
@@ -197,15 +193,13 @@ def decided_row(r: Dict[str, Any], f: Fmt) -> Tuple[Dict[str, Any], Dict[str, An
     rid = "d-" + slug(f"{r.get('stack')}-{r.get('block')}")
     where = _where(r.get("file") or "", r.get("line")) or r.get("block") or ""
     meta = [_t(where, cls="loc")]
-    if r.get("expired"):
-        meta.append(_t(f"Expired {day(r.get('review'))}", cls="xp"))
     checks = flags(r, f)
     if checks:
         meta.append(_t("Check", cls="chk"))
     impact, compare, gap = _impact(r, f)
     actual, other, est = r.get("actual_monthly"), r.get("instead_monthly"), bool(r.get("instead_est"))
     label = "Before decision" if r.get("kind") == "saved" or not r.get("instead") else _short(r["instead"])
-    fork = _fork(r["kind"], actual, other, label, est, bool(r.get("expired")), f) if gap is not None and actual is not None and other is not None else None
+    fork = _fork(r["kind"], actual, other, label, est, f) if gap is not None and actual is not None and other is not None else None
     fields = [{"k": "Why", "v": [_t(r.get("why") or "")]}]
     if r.get("instead"):
         value = other if other is not None else r.get("rejected_monthly")
@@ -214,19 +208,14 @@ def decided_row(r: Dict[str, Any], f: Fmt) -> Tuple[Dict[str, Any], Dict[str, An
             parts.append(_t(" " + r["instead_source"], muted=True))
         fields.append({"k": "Instead of", "v": parts})
     decided = [_t(f"{r.get('who') or 'Unknown'}, {day(r.get('date'))}")]
-    after = [f"review {day(r.get('review'))}"] if r.get("review") else []
-    if r.get("reconfirmed"):
-        after.append(f"reconfirmed {day(r['reconfirmed'])}")
-    if after:
-        decided.append(_t(" · " + " · ".join(after), muted=True))
     fields.append({"k": "Decided", "v": decided})
     actions = []
     if not _lost(r):
-        actions.append({"act": "reconfirm", "label": "Reconfirm", "primary": True} if r.get("expired") else {"act": "change", "label": "Change"})
+        actions.append({"act": "change", "label": "Change"})
     if r.get("key") and not _lost(r):
         actions.append({"act": "open", "label": f"Open {where}", "link": True})
     row = {"id": rid, "title": r.get("what") or r.get("block") or "", "meta": meta, "impact": impact, "compare": compare, "fork": fork,
-           "flags": checks, "fields": fields, "actions": actions, "expired": bool(r.get("expired")), "quiet": actual is None or _lost(r)}
+           "flags": checks, "fields": fields, "actions": actions, "quiet": actual is None or _lost(r)}
     target = {"kind": "decision", "key": r.get("key"), "path": r.get("path"), "address": r.get("address"), "stack": r.get("stack")}
     return row, target, gap
 
@@ -250,7 +239,7 @@ def _change(b: Dict[str, Any]) -> float:
 
 
 def _move_fork(now: float, before: float, f: Fmt) -> Optional[Dict[str, Any]]:
-    return _fork("none", now, before, "Previous 30 days", False, False, f, none=True)
+    return _fork("none", now, before, "Previous 30 days", False, f, none=True)
 
 
 def move_row(b: Dict[str, Any], roots: Dict[str, str], f: Fmt) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
@@ -339,7 +328,7 @@ def example(records: List[Dict[str, Any]], blocks: List[Dict[str, Any]], priced:
     rid = "x-" + slug(f"{b.get('stack')}-{b.get('address')}")
     row = {"id": rid, "open": True, "title": f"{alt['own_label']} instead of {alt['label']}", "meta": [_t(where, cls="loc")],
            "impact": [f.maybe(gap, True), _t(" avoided", word=True)], "compare": [_t(f"{f.m(alt['own_monthly'])} vs "), f.maybe(alt["monthly"], True)],
-           "fork": _fork("avoided", alt["own_monthly"], alt["monthly"], alt["label"], True, False, f),
+           "fork": _fork("avoided", alt["own_monthly"], alt["monthly"], alt["label"], True, f),
            "fields": [{"k": "Why", "v": [_t(EXAMPLE_WHY)]},
                       {"k": "Instead of", "v": [_t(f"{alt['label']} · "), f.maybe(alt["monthly"], True), _t(" " + alt.get("source", ""), muted=True)]}],
            "actions": [{"act": "decide", "label": "Decide", "primary": True}, {"act": "open", "label": f"Open {where}", "link": True}]}
@@ -379,11 +368,11 @@ def build(result: Dict[str, Any], blocks_doc: Dict[str, Any], document: Dict[str
         if r.get("unreadable"):
             continue
         row, target, gap = decided_row(r, f)
-        decided.append((1 if r.get("expired") else 0, -abs(gap or 0), row))
+        decided.append((-abs(gap or 0), row))
         targets[row["id"]] = target
         if r.get("key"):
             lens[r["key"]] = lens_for(r, f)
-    decided_rows = [row for _, _, row in sorted(decided, key=lambda x: (x[0], x[1]))]
+    decided_rows = [row for _, row in sorted(decided, key=lambda x: x[0])]
 
     threshold = float(cfg.get("materiality_30d", MATERIAL_30D))
     moves, move_targets, move_lens = no_decision(blocks, records, roots, f, threshold, as_of)

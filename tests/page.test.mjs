@@ -37,14 +37,14 @@ def block(name, now=30.0, before=30.0, **extra):
 config.write_json({'window': {'from': '2026-10-02', 'to': '2026-10-31'}, 'blocks': [block(n) for n in 'abcd'] + [
     block('e', now=412.0, before=316.0), block('f', now=0.1, before=0.6, last_day='2026-10-09'), block('g', now=0.1, before=0.5, last_day='2026-10-09')]}, 'blocks.json')
 folder = os.path.join(repo, 'decisions')
-base = {'who': 'Sam', 'team': 'core', 'file': 'main.tf', 'date': '2026-09-01', 'review': '2027-03-01'}
+base = {'who': 'Sam', 'team': 'core', 'file': 'main.tf', 'date': '2026-09-01'}
 decisions.write(folder, dict(base, kind='saved', what='Data volumes from gp2 to gp3', block='aws_db_instance.a', baseline_monthly=40.0, expected_monthly=30.0,
                              instead='gp2, the setting it replaced', instead_source='Bill before the change', rejected_monthly=40.0), 'gp3 is cheaper at the same IOPS.')
 decisions.write(folder, dict(base, kind='avoided', what='Use Claude Haiku 4.5 for the chat', block='aws_db_instance.b', baseline_monthly=30.0, expected_monthly=30.0,
                              instead='Claude Sonnet 4.5', instead_source='AWS price list, read Sep 1', instead_ratio=3.0, rejected_monthly=90.0), 'Haiku did fine in the evals.')
 decisions.write(folder, dict(base, kind='accepted', what='Production database to Multi-AZ', block='aws_db_instance.c', baseline_monthly=15.0, expected_monthly=30.0,
                              instead='Single-AZ, the setting it replaced', instead_source='Bill before the change', rejected_monthly=15.0, why_by='dif'), 'Checkout <b>cannot</b> go down.')
-decisions.write(folder, dict(base, kind='avoided', what='Run batch jobs on Spot', block='aws_db_instance.d', review='2026-10-15', baseline_monthly=30.0,
+decisions.write(folder, dict(base, kind='avoided', what='Run batch jobs on Spot', block='aws_db_instance.d', baseline_monthly=30.0,
                              expected_monthly=30.0, rejected_monthly=95.0), 'Jobs retry.')
 sys.stdout.write(report.render(decisions.check()))
 `;
@@ -123,9 +123,9 @@ check('the page drew inside the panel, with its own script', drawn && drawn.rows
 check('the panel marks it as in the editor, so the card buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.acts .btn')).display !== 'none';`));
 const lede = await run(`return d.querySelector('.lede').textContent;`);
 check('one sentence answers first, from code, and no figure is a total', lede
-  === 'Your decisions save $10.00 a month on the bill ($10.00 so far), avoid ~$60.00 a month, and add $15.00 a month on purpose. 3\u00a0things need a look.', JSON.stringify(lede));
+  === 'Your decisions save $10.00 a month on the bill ($10.00 so far), avoid ~$125.00 a month, and add $15.00 a month on purpose. 2\u00a0things need a look.', JSON.stringify(lede));
 check('no squares of figures', await run(`return !d.querySelector('.af, .ans');`));
-check('what needs a look comes first, the first one open with its evidence', await run(`const r = d.querySelector('#s-look details.dcard'); return r.open && r.id === 'd-platform-aws-db-instance-d' && !!r.querySelector('.rec');`));
+check('what needs a look comes first, the first one open with its evidence', await run(`const r = d.querySelector('#s-look details.dcard'); return r.open && r.id === 'm-platform-aws-db-instance-e' && !!r.querySelector('.rec');`));
 check('a card says who made the call and when', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a'); return c.querySelector('.av').textContent + ' ' + c.querySelector('.wn').textContent + c.querySelector('.wd').textContent;`) === 'S Sam · Sep 1');
 check('could have been against what is, on its face', await run(`return [...d.querySelectorAll('#d-platform-aws-db-instance-b .br .bk')].map((e) => e.textContent).join(' | ');`) === 'Could have been | What is');
 check('an estimate is dashed and marked ~', await run(`const c = d.querySelector('#d-platform-aws-db-instance-b'); return !!c.querySelector('.br.could .bf.est') && c.querySelector('.br.could .bv').textContent === '~$90.00 a month' && !!c.querySelector('.res .est');`));
@@ -154,7 +154,6 @@ check('a click made by a script sends nothing', (await sent('act')) === before);
 await inReport(`parent.postMessage({ type: 'press', act: 'decide' }, '*')`);
 await sleep(300);
 check('an order posted by the report itself is ignored', (await sent('act')) === before);
-await click('#m-platform-aws-db-instance-e > summary');
 await click('#m-platform-aws-db-instance-e .btn.pri');
 const act = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
 check("a person's click sends the action and the card", act && act.act === 'decide' && /^m-/.test(act.target) && !JSON.stringify(act).includes('/'), JSON.stringify(act));

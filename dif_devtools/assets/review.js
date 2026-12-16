@@ -40,7 +40,7 @@
   }
 
   /* Could have been, against what is, on one scale. The gap is hatched: coral where cost never happened, ink where it was
-     added on purpose, grey once an estimate has expired. An estimate's outline is dashed. */
+     added on purpose. An estimate's outline is dashed. */
   function bars(b) {
     var box = H('div', 'bars'), top = Math.max.apply(null, b.rows.map(function (r) { return r.v; }).concat([0]));
     if (!(top > 0)) return box;
@@ -49,7 +49,7 @@
       var row = H('div', 'br ' + r.side), track = H('span', 'bt'), bar = H('span', 'bf' + (r.est ? ' est' : ''));
       bar.style.width = Math.max(r.v / top * 100, 0.6) + '%';
       var gap = null;
-      if (r.side === 'could' && could > is) gap = { from: is / could * 100, cls: b.gap === 'expired' ? 'grey' : 'coral' };
+      if (r.side === 'could' && could > is) gap = { from: is / could * 100, cls: 'coral' };
       if (r.side === 'is' && is > could) gap = { from: could / is * 100, cls: b.gap === 'none' ? 'coral' : 'ink' };
       if (gap) { var h = H('span', 'bh ' + gap.cls); h.style.left = gap.from + '%'; bar.appendChild(h); }
       track.appendChild(bar);
@@ -74,7 +74,7 @@
 
   /* One card: the answer on its face, the evidence inside. */
   function card(c) {
-    var d = H('details', 'dec dcard' + (c.compact ? ' cp' : '') + (c.none ? ' nd' : '') + (c.expired ? ' expired' : ''));
+    var d = H('details', 'dec dcard' + (c.compact ? ' cp' : '') + (c.none ? ' nd' : ''));
     d.id = c.id;
     d.setAttribute('data-dec', '');
     d.setAttribute('data-search', c.search || '');

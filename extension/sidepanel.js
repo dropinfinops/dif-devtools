@@ -1,8 +1,8 @@
 // The DIF panel on the right: which button, which resource, which project, a status line, the project's decisions, the chat,
 // and the record card pinned between the chat and the input. It only draws what the extension sends, and a reply arrives
-// here already escaped. Every figure on the card comes from code; the person types words and picks a date, nothing else.
+// here already escaped. Every figure on the card comes from code; the person types words, nothing else.
 
-const FIELDS = ["what", "why", "review"];
+const FIELDS = ["what", "why"];
 
 function sidePanel(nonce) {
   return `<!doctype html><html><head><meta charset="utf-8">
@@ -87,7 +87,6 @@ form{display:flex;gap:6px;padding:8px}
 <div class="fld"><label class="eyebrow" for="why">Why</label><textarea id="why" rows="2" placeholder="Your reason, the part the bill can't show"></textarea></div>
 <div class="fld"><span class="eyebrow">Instead of</span><div class="ins" id="instead"></div></div>
 <div class="fld"><span class="eyebrow" id="nowLabel">Now</span><span id="now"></span></div>
-<div class="fld" id="reviewRow"><label class="eyebrow" for="review_">Review</label><input id="review_" type="date"></div>
 <details id="changeBox" hidden><summary>See the change to the record</summary><div id="change"></div></details>
 <div id="note"></div>
 <div class="cp-a"><button type="button" id="ok" disabled>Record</button><button type="button" id="cancel" class="quiet">Not a decision</button><span class="muted" id="writes"></span></div>
@@ -96,7 +95,7 @@ form{display:flex;gap:6px;padding:8px}
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 const $ = (id) => document.getElementById(id);
-const input = (name) => $(name === 'review' ? 'review_' : name);
+const input = (name) => $(name);
 const NAMES = ${JSON.stringify(FIELDS)};
 let state = { busy: false };
 let kind = '';
@@ -211,8 +210,7 @@ function drawReview(m) {
   const r = m.review;
   $('review').hidden = !r;
   if (!r) { card = null; return; }
-  $('reviewing').replaceChildren(...(r.reconfirm ? ['Reconfirm · pick the next review']
-    : r.isNew ? ['Decision · drafted by ', el('span', 'nc', 'dif')] : ['Change this decision']));
+  $('reviewing').replaceChildren(...(r.isNew ? ['Decision · drafted by ', el('span', 'nc', 'dif')] : ['Change this decision']));
   if (r.id !== card) {
     card = r.id;
     form = -1;
@@ -228,7 +226,6 @@ function drawReview(m) {
   $('changeBox').hidden = r.isNew || !r.diff;
   $('change').innerHTML = r.diff || '';
   $('note').textContent = r.note || '';
-  $('reviewRow').classList.toggle('miss', !input('review').value);
   for (const e of document.querySelectorAll('.bad')) e.classList.remove('bad');
   if (r.bad) (r.bad === 'kind' ? $('kinds') : input(r.bad)).classList.add('bad');
   $('ok').disabled = !r.ready || r.seq !== change || r.saving;
@@ -236,7 +233,7 @@ function drawReview(m) {
 function shown(m) {
   vscode.postMessage({ type: 'shown', target: m.target ? $('button').textContent + ' · ' + $('resource').textContent + ' · ' + $('project').textContent : null,
     link: $('back').textContent, messages: $('log').querySelectorAll('.m:not(.card)').length, boundaries: document.querySelectorAll('.m .who').length, decisions: $('list').children.length,
-    status: $('status').textContent, review: !$('review').hidden, ok: !$('ok').disabled, diff: $('change').textContent, note: $('note').textContent, why: input('why').value, reviewDate: input('review').value,
+    status: $('status').textContent, review: !$('review').hidden, ok: !$('ok').disabled, diff: $('change').textContent, note: $('note').textContent, why: input('why').value,
     kind, instead: $('instead').textContent, now: $('now').textContent, line: $('pline').textContent, cardLines: [...$('log').querySelectorAll('.m.card')].map((x) => x.textContent),
     bad: m.review ? m.review.bad || null : null, okLabel: $('ok').textContent, last: ($('log').querySelector('.m:not(.card):last-of-type') || $('log').lastElementChild || {}).textContent || '' });
 }

@@ -51,7 +51,6 @@ function isLost(record) {
 function decisionHover(record) {
   const actual = record.actual_monthly === null || record.actual_monthly === undefined ? "not read yet" : `${money(record.actual_monthly)} a month`;
   const facts = [`Expected ${moneyOrNone(record.expected_monthly)} a month`, `on the bill ${actual}`];
-  if (record.review) facts.push(`review ${record.review}`);
   const why = record.why ? `\n\n${record.why}` : "";
   return `**${decisionLabel(record)}.** ${record.what || ""}${why}\n\n${facts.join(" · ")}`;
 }
@@ -146,7 +145,7 @@ function pressed(target) {
 
 function onRecord(record) {
   if (!record) return [];
-  return [`On record: ${decisionLabel(record)}. ${record.what} Why: ${record.why} Expected ${moneyOrNone(record.expected_monthly)} a month, review date ${record.review || "not set"}.`];
+  return [`On record: ${decisionLabel(record)}. ${record.what} Why: ${record.why} Expected ${moneyOrNone(record.expected_monthly)} a month.`];
 }
 
 function context(block, home, record) {

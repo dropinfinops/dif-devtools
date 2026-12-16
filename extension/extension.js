@@ -25,7 +25,7 @@ const COST = "cost";
 const PAGE_TALKS = new Set([REPORT, COST]);
 const CORAL = "#E07A5F";
 // What a person pressed, not what they said. Their own words are everything else they typed into the chat.
-const PRESSED = new Set(["Why?", "Decide", "Change", "Reconfirm", "Record decision"]);
+const PRESSED = new Set(["Why?", "Decide", "Change", "Record decision"]);
 const GREY = "#8C8E97";
 const STREAM_MS = 120;
 const COMMIT_MS = 15000;
@@ -402,7 +402,7 @@ function sideState() {
     scope: inProject ? `Decisions in ${talk.target.project}` : "All decisions", decisions: rows, totals: checked.status,
     messages: talk ? talk.messages.map((m) => (m.role === "card" ? m : { role: m.role, html: toHtml(m.text || "…") })) : [],
     review: review && { id: review.id, fields: review.fields, form: review.form, seq: review.seq, saving: review.saving, isNew: !recordFor(talk.key), bad: review.bad,
-      fork: review.fork, reconfirm: review.reconfirm,
+      fork: review.fork,
       ready: Boolean(review.plan) && !review.note, diff: review.plan ? record.diffHtml(review.plan.before, review.plan.after) : "",
       note: review.note || (review.plan && review.plan.ignored ? "Git ignores this file, so it won't be committed. Check the repo's .gitignore." : null) },
   };
@@ -451,7 +451,7 @@ function extras(talk) {
   const review = talk.review;
   // A reason the model wrote, when the person typed nothing of their own, is flagged on the report until they confirm or rewrite it.
   const whyBy = review.fields.why.trim() && !review.touched.has("why") && !theirWords(talk).trim() ? "dif" : "";
-  return { edit: review.edit, whyBy, reconfirm: review.reconfirm };
+  return { edit: review.edit, whyBy };
 }
 
 function takeDraft(talk, draft) {
@@ -540,8 +540,8 @@ async function preview(talk) {
 }
 
 // The card. Both sides of the decision come from code first (devtools.py fork): the option not taken and what it costs now.
-// The kind is preselected from that direction for the person to confirm. A reconfirm keeps the decision and asks for the next review date.
-async function openReview(talk, { edit = null, reconfirm = false } = {}) {
+// The kind is preselected from that direction for the person to confirm.
+async function openReview(talk, { edit = null } = {}) {
   if (talk.review) return;
   const block = resolve(talk.key);
   if (!stackOf(block.file)) {
@@ -551,8 +551,7 @@ async function openReview(talk, { edit = null, reconfirm = false } = {}) {
   reviews += 1;
   const existing = recordFor(talk.key);
   const fields = record.seed(block, existing);
-  if (reconfirm) fields.review = "";
-  const review = { id: reviews, fields, form: 0, seq: 0, ticket: 0, touched: new Set(), plan: null, note: null, saving: false, edit, reconfirm, fork: { loading: true } };
+  const review = { id: reviews, fields, form: 0, seq: 0, ticket: 0, touched: new Set(), plan: null, note: null, saving: false, edit, fork: { loading: true } };
   talk.review = review;
   push();
   try {
@@ -565,7 +564,7 @@ async function openReview(talk, { edit = null, reconfirm = false } = {}) {
   await preview(talk);
 }
 
-// Decide, Change and Reconfirm open the card with no model call: code fills the figures, the person writes the words or
+// Decide and Change open the card with no model call: code fills the figures, the person writes the words or
 // pastes them, and the chat drafts into the card only when they ask it to.
 async function recordAt(key, how = "Decide") {
   const talk = blockTalk(key);
@@ -574,7 +573,7 @@ async function recordAt(key, how = "Decide") {
   if (talk.review && how !== "Decide") talk.review = null;
   const document = await vscode.workspace.openTextDocument(block.file);
   const edits = (await editsIn(document)).get(key);
-  const opening = openReview(talk, { edit: record.replaced(edits), reconfirm: how === "Reconfirm" });
+  const opening = openReview(talk, { edit: record.replaced(edits) });
   await showTalk(talk);
   await opening;
   push();
@@ -709,7 +708,6 @@ async function act(message) {
   if (message.act === "why") return whyAt(target.key);
   if (message.act === "decide") return recordAt(target.key, "Decide");
   if (message.act === "change") return recordAt(target.key, "Change");
-  if (message.act === "reconfirm") return recordAt(target.key, "Reconfirm");
 }
 
 let reveal = null;

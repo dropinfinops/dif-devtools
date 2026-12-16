@@ -35,6 +35,16 @@ def chat_block(**extra):
                  "prior_30d": 6.6, "days": {}, "lines": [line(TOKENS[0], 1.1), line(TOKENS[1], 5.5)]}, **extra)
 
 
+def with_review(path, review, reconfirmed=None):
+    """A record written before review dates were dropped: its file still holds the lines."""
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    extra = f"review: {review}\n" + (f"reconfirmed: {reconfirmed}\n" if reconfirmed else "")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text.replace("---\n", "---\n" + extra, 1))
+    return path
+
+
 def list_prices(extra=None):
     rates = {(BEDROCK, TOKENS[0]): 1.1, (BEDROCK, TOKENS[1]): 5.5, (SONNET, TOKENS[0]): 3.3, (SONNET, TOKENS[1]): 16.5,
              (None, "EBS:VolumeUsage.gp3"): 0.08, (None, "EBS:VolumeUsage.gp2"): 0.10}
@@ -77,7 +87,7 @@ class Home(unittest.TestCase):
 
     def keep(self, **fields):
         base = {"kind": "accepted", "what": "Keep it", "who": "Sam", "team": "web", "block": "aws_db_instance.db", "file": "main.tf", "date": "2026-10-01",
-                "review": "2027-01-01", "baseline_monthly": 10.0, "expected_monthly": 10.0}
+                "baseline_monthly": 10.0, "expected_monthly": 10.0}
         base.update(fields)
         return decisions.write(self.folder, base, fields.get("why", "Needed for launch."))
 
@@ -206,13 +216,20 @@ class Counting(Home):
         result = decisions.check()
         self.assertEqual(result["totals"]["accepted_monthly"], 0.0, "spend that went down isn't spend chosen on purpose")
 
-    def test_a_decision_past_its_review_date_is_due_until_reconfirmed(self):
-        self.keep(kind="saved", review="2026-10-01", baseline_monthly=100.0, expected_monthly=40.0)
+    def test_a_review_date_left_in_an_old_record_changes_nothing(self):
+        with_review(self.keep(kind="saved", baseline_monthly=100.0, expected_monthly=40.0), "2026-10-01")
         self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
         self.facts()
-        self.assertTrue(decisions.check()["records"][0]["due"])
-        self.keep(kind="saved", review="2026-10-01", reconfirmed="2026-10-02", baseline_monthly=100.0, expected_monthly=40.0)
-        self.assertFalse(decisions.check()["records"][0]["due"])
+        result = decisions.check()
+        record = result["records"][0]
+        self.assertEqual((record.get("due"), record.get("expired"), record["counted_monthly"]), (None, None, 70.0))
+        self.assertNotIn("s-look", [s["id"] for s in result["review"]["sections"]], "nothing needs a look: the bill is current")
+
+    def test_a_bad_review_line_in_an_old_record_doesnt_stop_it_being_read(self):
+        with_review(self.keep(kind="saved", baseline_monthly=100.0, expected_monthly=40.0), "someday")
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
+        self.facts()
+        self.assertFalse(decisions.check()["records"][0].get("unreadable"))
 
     def test_the_days_read_for_now_are_named(self):
         self.keep(kind="saved", baseline_monthly=100.0, expected_monthly=40.0)
@@ -263,7 +280,7 @@ class Review(Home):
         self.facts()
         review_ = self.page()
         self.assertEqual(self.text(review_["head"]["say"]),
-                         "Your decisions save $70.00 a month on the bill and avoid ~$470.00 a month. Nothing needs a look; the next review is Jan 1.")
+                         "Your decisions save $70.00 a month on the bill and avoid ~$470.00 a month.")
         self.assertNotIn("strip", review_)
         self.assertNotIn("total", json.dumps(review_).lower())
 
@@ -304,19 +321,19 @@ class Review(Home):
         self.assertEqual((c["who"]["name"], c["who"]["initials"], c["who"]["signed"]), ("Sam Lee", "SL", False))
         self.assertRegex(self.text(c["meta"]), r"^main\.tf:1commit [0-9a-f]{7,}$")
         fields = {x["k"]: self.text(x["v"]) for x in c["fields"] if "v" in x}
-        self.assertEqual(fields["Decided"], "Sam Lee, Oct 1 · recorded as Sam · review Jan 1")
+        self.assertEqual(fields["Decided"], "Sam Lee, Oct 1 · recorded as Sam")
         self.assertRegex(c["credit"], r"^Resize \(main\.tf:1, commit [0-9a-f]{7,}, Oct 1, 2026\)\. Saved \$70\.00 a month on the AWS bill\. Decided by Sam Lee\.$")
         self.assertEqual(result["targets"][c["id"]]["credit"], c["credit"], "the editor copies the line from its own decisions.json")
         self.assertIn("copy", [a["act"] for a in c["actions"]])
 
     def test_what_needs_a_look_comes_first_and_the_first_is_open(self):
-        self.keep(kind="saved", what="Resize", review="2026-10-02", baseline_monthly=100.0, expected_monthly=40.0)
-        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}), db_block(address="aws_db_instance.big", key="k2", name="big", now=50.0, before=10.0))
+        self.keep(kind="saved", what="Resize", baseline_monthly=100.0, expected_monthly=40.0)
+        self.blocks(db_block(days={"2026-10-02": 3.0, "2026-10-03": 3.0}), db_block(address="aws_db_instance.big", key="k2", name="big", now=50.0, before=10.0))
         self.facts()
         review_ = self.page()
         rows = self.sec(review_, "s-look")["rows"]
-        self.assertEqual([(r["reason"], r.get("open", False)) for r in rows], [("Review due Oct 2", True), ("Moved with no decision", False)])
-        self.assertEqual([a["act"] for a in rows[0]["actions"]], ["reconfirm", "change", "open", "copy"])
+        self.assertEqual([(r["reason"], r.get("open", False)) for r in rows], [("Spend came back", True), ("Moved with no decision", False)])
+        self.assertEqual([a["act"] for a in rows[0]["actions"]], ["change", "open", "copy"])
         self.assertEqual(self.text(rows[1]["result"]), "Up $40.00 a month, with nothing on record to say why.")
         self.assertEqual([r["k"] for r in rows[1]["bars"]["rows"]], ["30 days before", "Last 30 days"])
         self.assertEqual(self.sec(review_, "s-log")["rows"], [])
@@ -362,7 +379,7 @@ class Review(Home):
         quiet = self.sec(review_, "s-quiet")
         self.assertEqual((quiet["title"], quiet["fold"], quiet["rows"][0]["compact"], quiet["rows"][0]["status"]["t"]), ("Not counted · 1", True, True, "Not on the bill"))
         self.assertEqual(self.sec(review_, "s-log")["empty"], "Nothing here counts on the bill yet.")
-        self.assertEqual(self.text(review_["head"]["say"]), "1 decision on record; none has changed the bill yet. Nothing needs a look; the next review is Jan 1.")
+        self.assertEqual(self.text(review_["head"]["say"]), "1 decision on record; none has changed the bill yet.")
 
     def test_the_report_draws_the_review_and_report_builder_keeps_its_page(self):
         self.keep()
@@ -423,15 +440,16 @@ class Page(Home):
         record = decisions.check()["records"][0]
         self.assertEqual((record["actual_monthly"], record["instead_monthly"], record["counted_monthly"]), (15.0, 45.0, 30.0))
 
-    def test_an_expired_estimate_is_struck_through_and_not_counted(self):
-        self.keep(kind="avoided", what="Skip Multi-AZ", rejected_monthly=500.0, baseline_monthly=None, review="2026-10-02")
-        self.blocks(db_block(days={"2026-10-02": 1.0}))
+    def test_an_avoided_estimate_counts_while_its_block_is_on_the_bill(self):
+        with_review(self.keep(kind="avoided", what="Skip Multi-AZ", rejected_monthly=500.0, baseline_monthly=None), "2026-10-02")
+        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
         self.facts()
         result = decisions.check()
         row = self.section(result, "s-dec")["rows"][0]
-        self.assertTrue(row["expired"])
-        self.assertEqual((row["fork"]["gap_text"], row["actions"][0]["act"]), ("expired, not counted", "reconfirm"))
-        self.assertEqual(result["totals"]["avoided_monthly"], 0.0)
+        self.assertNotIn("expired", row)
+        self.assertEqual([a["act"] for a in row["actions"]][:1], ["change"])
+        self.assertNotIn("reconfirm", [a["act"] for a in row["actions"]])
+        self.assertEqual(result["totals"]["avoided_monthly"], 470.0)
 
     def test_a_kind_that_points_the_other_way_is_flagged(self):
         self.keep(kind="accepted", baseline_monthly=0.000915, expected_monthly=0.0)
@@ -753,7 +771,7 @@ class Decisions(unittest.TestCase):
 
     def add(self, **fields):
         base = {"kind": "saved", "what": "Resize db", "who": "a", "team": "payments", "block": self.DB, "file": "main.tf", "date": "2026-10-01",
-                "review": "2027-01-01", "baseline_monthly": 100.0, "expected_monthly": 40.0}
+                "baseline_monthly": 100.0, "expected_monthly": 40.0}
         base.update(fields)
         return decisions.write(self.folder, base, fields.get("why", "It was oversized."))
 
@@ -918,7 +936,7 @@ class Decisions(unittest.TestCase):
     def test_two_files_claiming_one_block_count_once(self):
         os.makedirs(self.folder)
         for name, day in (("2026-10-01-resize.md", "2026-10-01"), ("2026-10-02-resize.md", "2026-10-02")):
-            text = decisions.render({"kind": "saved", "what": "Resize", "block": self.DB, "file": "main.tf", "date": day, "review": "2027-01-01",
+            text = decisions.render({"kind": "saved", "what": "Resize", "block": self.DB, "file": "main.tf", "date": day,
                                      "baseline_monthly": 100.0, "expected_monthly": 40.0}, "Too big.")
             with open(os.path.join(self.folder, name), "w") as fh:
                 fh.write(text)
@@ -971,17 +989,12 @@ class Decisions(unittest.TestCase):
         self.assertEqual(totals["avoided_monthly"], 470.0)
         self.assertEqual(totals["saved_monthly"], 70.0)
 
-    def test_avoided_stops_counting_at_its_review_date(self):
-        self.add(kind="avoided", rejected_monthly=500.0, review="2026-10-02")
-        self.bill("2026-10-03", {"2026-10-02": 1.0})
-        result = decisions.check()
-        self.assertEqual(result["totals"]["avoided_monthly"], 0.0)
-        self.assertIn("Expired", result["records"][0]["status"])
-
-    def test_a_reconfirmed_avoidance_keeps_counting(self):
-        self.add(kind="avoided", rejected_monthly=500.0, review="2026-10-02", reconfirmed="2026-10-03")
+    def test_avoided_keeps_counting_past_a_review_date_in_an_old_record(self):
+        with_review(self.add(kind="avoided", rejected_monthly=500.0), "2026-10-02")
         self.bill("2026-10-03", {"2026-10-02": 1.0, "2026-10-03": 1.0})
-        self.assertEqual(decisions.check()["totals"]["avoided_monthly"], 470.0)
+        result = decisions.check()
+        self.assertEqual(result["totals"]["avoided_monthly"], 470.0)
+        self.assertEqual(result["records"][0]["status"], "Estimate, chosen option on the bill")
 
     def test_avoided_needs_an_option_dif_could_price(self):
         self.bill("2026-10-03", {}, month_cost=42.0)
@@ -1012,12 +1025,14 @@ class Decisions(unittest.TestCase):
         self.assertEqual((both["instead"]["label"], both["instead"]["figure"], both["now"], both["gap"], both["suggested"]),
                          ("Claude Sonnet 4.5", "~$19.80/mo", "$6.60/mo on the bill", "~$13.20 less", "avoided"))
 
-    def test_reconfirming_keeps_the_decision_and_dates_it(self):
-        self.add(kind="avoided", rejected_monthly=500.0, review="2026-10-02")
-        plan = decisions.draft(self.folder, "avoided", "Resize db", "Still true.", self.DB, review="2027-04-01", reconfirm=True)
-        self.assertEqual((plan["fields"]["reconfirmed"], plan["fields"]["rejected_monthly"]), (date.today().isoformat(), 500.0))
-        with self.assertRaises(SystemExit):
-            decisions.draft(self.folder, "avoided", "Something else", "New.", self.DB, reconfirm=True)
+    def test_a_decision_is_written_with_no_review_date(self):
+        with_review(self.add(kind="avoided", rejected_monthly=500.0), "2026-10-02", reconfirmed="2026-10-03")
+        plan = decisions.draft(self.folder, "avoided", "Resize db", "Still true.", self.DB)
+        self.assertNotIn("review:", plan["after"])
+        self.assertNotIn("reconfirmed:", plan["after"])
+        self.assertEqual(plan["fields"]["rejected_monthly"], 500.0, "rewording keeps the fork")
+        with self.assertRaises(TypeError):
+            decisions.draft(self.folder, "avoided", "Resize db", "Still true.", self.DB, review="2027-04-01")
 
     def test_credit_rolls_up_by_team(self):
         self.add()

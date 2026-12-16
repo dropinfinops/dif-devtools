@@ -5,7 +5,6 @@ const { escapeHtml } = require("./markdown");
 
 const KINDS = ["saved", "avoided", "accepted"];
 const SHARE_TO_OFFER = 1; // percent of the bill
-const REVIEW_DAYS = 90;
 const REMOVED = "[figure removed]";
 const THE_BLOCK = "(the block)"; // in the settings table: this block bills just for existing
 const FENCE = /```dif-decision[^\n]*\n([\s\S]*?)(```|$)/;
@@ -52,22 +51,16 @@ function scrub(text, theirWords, values = []) {
   return text.replace(FIGURE, (figure) => (theirWords.includes(figure) || fromTheBill(figure, values) ? figure : REMOVED));
 }
 
-function reviewDefault(today = new Date()) {
-  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + REVIEW_DAYS);
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-}
-
 function shouldOffer(block, edits) {
   return Boolean(edits && edits.length) || Boolean(block && block.bill_share_pct >= SHARE_TO_OFFER);
 }
 
 // The card's words. Every number on it comes from code (devtools.py fork), so there's nothing here for a person to type one into.
-function seed(block, existing, today = new Date()) {
+function seed(block, existing) {
   return {
     kind: existing ? existing.kind : "",
     what: existing ? existing.what : `Change ${block.type}.${block.name}`,
     why: existing ? existing.why : "",
-    review: (existing && existing.review) || reviewDefault(today),
   };
 }
 
@@ -77,7 +70,6 @@ function missing(fields, canAvoid = true) {
   if (!KINDS.includes(fields.kind) || (fields.kind === "avoided" && !canAvoid)) out.push("kind");
   if (!fields.what.trim()) out.push("what");
   if (!fields.why.trim()) out.push("why");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.review)) out.push("review date");
   return out;
 }
 
@@ -90,7 +82,6 @@ function problem(fields, canAvoid = true) {
     if (fields[name].includes(REMOVED)) return { field: name, text: `Replace ${REMOVED}. Figures come from you or the bill.` };
   }
   if (!fields.why.trim()) return { field: "why", text: "Add the reason, or ask dif to work it out. It's the part the bill can't show." };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.review)) return { field: "review", text: "Pick a review date." };
   return null;
 }
 
@@ -112,17 +103,15 @@ function replaced(edits) {
 // Text fields go as --name=value so a value starting with a dash can't read as a flag. No figure goes through: code works them out.
 function decideArgs(block, fields, extra = {}) {
   const args = ["decide", `--file=${block.file}`, `--block=${block.address || `${block.type}.${block.name}`}`, `--kind=${fields.kind}`, `--what=${fields.what}`, `--why=${fields.why}`];
-  if (fields.review) args.push(`--review=${fields.review}`);
   if (block.service) args.push(`--service=${block.service}`);
   if (block.team) args.push(`--team=${block.team}`);
   return args.concat(extraArgs(extra));
 }
 
-function extraArgs({ edit = null, whyBy = "", reconfirm = false } = {}) {
+function extraArgs({ edit = null, whyBy = "" } = {}) {
   const args = [];
   if (edit) args.push(`--edit=${edit.setting}`, `--was=${edit.was}`, `--now=${edit.now}`);
   if (whyBy) args.push(`--why-by=${whyBy}`);
-  if (reconfirm) args.push("--reconfirm");
   return args;
 }
 
@@ -207,4 +196,4 @@ function settingEdits(before, now, table) {
   return out;
 }
 
-module.exports = { KINDS, REMOVED, blockFigures, decideArgs, diffHtml, diffLines, forkArgs, inCard, missing, parseDraft, problem, replaced, reviewDefault, scrub, seed, settingEdits, shouldOffer, wantsRecord };
+module.exports = { KINDS, REMOVED, blockFigures, decideArgs, diffHtml, diffLines, forkArgs, inCard, missing, parseDraft, problem, replaced, scrub, seed, settingEdits, shouldOffer, wantsRecord };

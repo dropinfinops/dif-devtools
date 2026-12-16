@@ -256,8 +256,7 @@ def _edit(args: argparse.Namespace) -> dict:
 
 def decide(args: argparse.Namespace) -> int:
     folder = decisions.folder_for(args.file)
-    fields = dict(file=args.file, service=args.service, team=args.team, review=args.review, who=args.who, edit=_edit(args),
-                  why_by=args.why_by, reconfirm=args.reconfirm)
+    fields = dict(file=args.file, service=args.service, team=args.team, who=args.who, edit=_edit(args), why_by=args.why_by)
     if args.preview:
         plan = decisions.draft(folder, args.kind, args.what, args.why, args.block, **fields)
         print(json.dumps({key: plan[key] for key in ("path", "before", "after", "sha", "ignored")}))
@@ -306,10 +305,8 @@ def main() -> int:
     new.add_argument("--why", required=True)
     new.add_argument("--service", default="")
     new.add_argument("--team", default="")
-    new.add_argument("--review", default="")
     new.add_argument("--who", default="")
     new.add_argument("--why-by", default="", choices=("", "dif"), help="dif when the reason was drafted by dif and the person typed no words")
-    new.add_argument("--reconfirm", action="store_true", help="the decision on record still holds: count its estimate again")
     new.add_argument("--preview", action="store_true", help="print the file as it is and as it would be, and write nothing")
     new.add_argument("--reviewed", help="the fingerprint --preview gave. Needed to replace a block's decision")
     for command in (both, new):

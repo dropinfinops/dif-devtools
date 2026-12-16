@@ -178,7 +178,6 @@ async function run() {
     assert.strictEqual(side().target, `Decide · ${billed.address} · ${billed.stack}`, "the header names the button");
     await until(() => side().now && side().now.includes("/mo on the bill"), "code fills what it costs now, before any model");
     console.log("card says:", side().instead, "/", side().now);
-    assert.strictEqual(side().reviewDate, require("../record").reviewDefault(), "the review date arrives filled in");
     assert.strictEqual(side().okLabel, "Record", "the button says what it does");
     await until(() => side().note, "the card says what's missing");
     assert.ok(!side().ok, "Record waits for the words");
