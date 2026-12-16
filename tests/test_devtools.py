@@ -255,8 +255,8 @@ class Counting(Home):
             fh.write("\nmore\n")
         result = decisions.check()
         self.assertTrue(result["records"][0]["commit"]["changed"])
-        card_meta = "".join(p["t"] for p in result["review"]["sections"][0]["rows"][0]["meta"])
-        self.assertIn("changed since commit", card_meta, "the card says so too, not only its evidence")
+        fields = {x["k"]: "".join(p["t"] for p in x["v"]) for x in result["review"]["sections"][0]["rows"][0]["fields"] if "v" in x}
+        self.assertIn("changed since commit", fields["Record"], "the card's evidence says so")
 
 
 class Review(Home):
@@ -279,8 +279,8 @@ class Review(Home):
         self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}), db_block(address="aws_db_instance.other", key="k2", days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
         self.facts()
         review_ = self.page()
-        self.assertEqual(self.text(review_["head"]["say"]),
-                         "Your decisions save $70.00 a month on the bill and avoid ~$470.00 a month.")
+        self.assertEqual(self.text(review_["head"]["say"]), "2 decided: $70.00 a month saved, ~$470.00 avoided.")
+        self.assertNotIn("line", review_["head"], "the date is in the top bar, once")
         self.assertNotIn("strip", review_)
         self.assertNotIn("total", json.dumps(review_).lower())
 
@@ -291,13 +291,16 @@ class Review(Home):
                              lines=[line("USE1-InstanceUsage:db.t3.medium", 28.0, 720.0)]))
         self.facts(as_of="2026-11-02")
         c = self.sec(self.page(), "s-log")["rows"][0]
-        self.assertEqual((c["when"], c["who"]["name"], c["status"]["t"], c["title"]), ("Sep 1", "Sam", "Holding 2 months", "Resize"))
-        self.assertEqual([(r["k"], r["t"], r.get("note")) for r in c["bars"]["rows"]],
-                         [("Could have been", "$100.00 a month", "gp2"), ("What is", "$4.29 a month", None)])
-        self.assertEqual(self.text(c["result"]), "Saved $95.71 a month · $96.00 so far, over 1 whole month.")
-        self.assertEqual(c["quote"], "Needed for launch.")
+        self.assertEqual((c["title"], c["foot"]), ("Resize", {"when": "Sep 1", "where": "main.tf:1", "open": True}))
+        for gone in ("who", "status", "quote", "meta", "reason"):
+            self.assertNotIn(gone, c, "the face holds what could have been, what is and what it's worth, nothing else")
+        self.assertEqual([(r["k"], r["t"], r.get("note")) for r in c["bars"]["rows"]], [("Could have been", "$100.00", None), ("What is", "$4.29", None)])
+        self.assertEqual(self.text(c["result"]), "Saved $95.71 a month")
+        self.assertEqual((c.get("action"), [a["act"] for a in c["inside"]]), (None, ["change", "copy"]), "nothing to do: no button on its face")
         fields = {x["k"]: x.get("list") or self.text(x["v"]) for x in c["fields"]}
-        self.assertEqual(fields["So far"], "$96.00 · the bill before against each of 1 whole month since, from Oct 2026")
+        self.assertEqual(list(fields)[:3], ["Why", "Decided", "Record"], "the decision first, then the figures")
+        self.assertEqual(fields["Why"], "Needed for launch.")
+        self.assertEqual(fields["So far"], "$96.00 · 1 whole month since, from Oct 2026")
         self.assertEqual(fields["Bill lines"], ["USE1-InstanceUsage:db.t3.medium · 720 u × $0.03889 = $28.00"])
         self.assertEqual(fields["Record"], "decisions/aws_db_instance-db.md · not committed yet")
         self.assertEqual((len(c["spark"]["v"]), c["spark"]["mark"]), (12, 9.0))
@@ -307,7 +310,8 @@ class Review(Home):
         self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}, months={"2026-09": 80.0, "2026-10": 4.0}))
         self.facts()
         c = self.sec(self.page(), "s-log")["rows"][0]
-        self.assertEqual(self.text(c["result"]), "Saved $95.38 a month.", "September is the decision's own month, October isn't over")
+        self.assertEqual(self.text(c["result"]), "Saved $95.38 a month", "September is the decision's own month, October isn't over")
+        self.assertNotIn("So far", [x["k"] for x in c["fields"]])
 
     def test_who_made_the_call_is_the_author_of_the_commit_that_holds_the_record(self):
         self.keep(kind="saved", what="Resize", baseline_monthly=100.0, expected_monthly=40.0)
@@ -318,33 +322,62 @@ class Review(Home):
         self.git("commit", "-qm", "decide")
         result = decisions.check()
         c = self.sec(result["review"], "s-log")["rows"][0]
-        self.assertEqual((c["who"]["name"], c["who"]["initials"], c["who"]["signed"]), ("Sam Lee", "SL", False))
-        self.assertRegex(self.text(c["meta"]), r"^main\.tf:1commit [0-9a-f]{7,}$")
         fields = {x["k"]: self.text(x["v"]) for x in c["fields"] if "v" in x}
         self.assertEqual(fields["Decided"], "Sam Lee, Oct 1 · recorded as Sam")
+        self.assertRegex(fields["Record"], r"^decisions/aws_db_instance-db\.md · commit [0-9a-f]{7,}, [A-Z][a-z]{2} \d{1,2}$")
         self.assertRegex(c["credit"], r"^Resize \(main\.tf:1, commit [0-9a-f]{7,}, Oct 1, 2026\)\. Saved \$70\.00 a month on the AWS bill\. Decided by Sam Lee\.$")
         self.assertEqual(result["targets"][c["id"]]["credit"], c["credit"], "the editor copies the line from its own decisions.json")
-        self.assertIn("copy", [a["act"] for a in c["actions"]])
+        self.assertEqual([(a["act"], a["label"]) for a in c["inside"]][-1], ("copy", "Copy for review"))
 
-    def test_what_needs_a_look_comes_first_and_the_first_is_open(self):
+    def test_to_decide_comes_first_the_biggest_change_first_none_open_one_button_each(self):
         self.keep(kind="saved", what="Resize", baseline_monthly=100.0, expected_monthly=40.0)
-        self.blocks(db_block(days={"2026-10-02": 3.0, "2026-10-03": 3.0}), db_block(address="aws_db_instance.big", key="k2", name="big", now=50.0, before=10.0))
+        self.blocks(db_block(days={"2026-10-02": 3.0, "2026-10-03": 3.0}), db_block(address="aws_db_instance.big", key="k2", name="big", now=150.0, before=10.0))
         self.facts()
         review_ = self.page()
-        rows = self.sec(review_, "s-look")["rows"]
-        self.assertEqual([(r["reason"], r.get("open", False)) for r in rows], [("Spend came back", True), ("Moved with no decision", False)])
-        self.assertEqual([a["act"] for a in rows[0]["actions"]], ["change", "open", "copy"])
-        self.assertEqual(self.text(rows[1]["result"]), "Up $40.00 a month, with nothing on record to say why.")
-        self.assertEqual([r["k"] for r in rows[1]["bars"]["rows"]], ["30 days before", "Last 30 days"])
-        self.assertEqual(self.sec(review_, "s-log")["rows"], [])
-        self.assertTrue(self.text(review_["head"]["say"]).endswith(" 2\u00a0things need a look."))
+        look = self.sec(review_, "s-look")
+        rows = look["rows"]
+        self.assertEqual((look["title"], [r["reason"] for r in rows]), ("To decide", ["Moved with no decision", "Spend came back"]))
+        self.assertFalse(any(r.get("open") for r in rows), "the face has what the action needs, so nothing opens by itself")
+        moved, back = rows
+        self.assertEqual((moved["action"], [a["act"] for a in moved["inside"]]), ({"act": "decide", "label": "Decide"}, ["why"]))
+        self.assertEqual(self.text(moved["result"]), "Up $140.00 a month")
+        self.assertEqual([(r["k"], r["t"]) for r in moved["bars"]["rows"]], [("30 days before", "$10.00"), ("Last 30 days", "$150.00")])
+        self.assertEqual((moved["foot"], moved["fields"]), ({"when": "", "where": "main.tf:1", "open": True}, []))
+        self.assertEqual((back["action"]["act"], self.text(back["result"])), ("change", "Came back: $90.00 a month, $40.00 expected"))
+        self.assertEqual((self.sec(review_, "s-log")["title"], self.sec(review_, "s-log")["rows"]), ("Decided", []))
+        self.assertEqual(self.text(review_["head"]["say"]), "2 to decide. 1 decided: $10.00 a month saved.")
 
-    def test_the_filter_finds_a_card_by_its_words_its_block_or_its_person(self):
+    def test_a_flag_puts_a_decision_under_to_decide_in_a_few_words(self):
+        self.keep(kind="accepted", what="Keep it", why_by="dif")
+        self.blocks(db_block(days={"2026-10-02": 0.3333, "2026-10-03": 0.3333}))
+        self.facts()
+        row = self.sec(self.page(), "s-look")["rows"][0]
+        self.assertEqual((self.text(row["note"]), row["action"]["act"]), ("dif drafted this reason. Confirm or rewrite it.", "change"))
+
+    def test_a_kind_that_points_the_other_way_by_less_than_a_cent_is_not_a_flag(self):
+        f = page.Fmt("USD")
+        self.assertEqual(page.flags({"kind": "accepted", "baseline_monthly": 0.000915, "expected_monthly": 0.0}, f), [], "your tfstate bucket's Check")
+        self.assertEqual(len(page.flags({"kind": "accepted", "baseline_monthly": 10.0, "expected_monthly": 5.0}, f)), 1)
+
+    def test_bars_never_draw_a_negative_figure(self):
+        f = page.Fmt("USD")
+        self.assertIsNone(review.bars({"kind": "saved", "actual_monthly": -5.0, "instead_monthly": 10.0}, f), "a credit month is said in words")
+        self.assertIsNotNone(review.bars({"kind": "saved", "actual_monthly": 0.0, "instead_monthly": 10.0}, f))
+
+    def test_there_is_no_made_up_example_on_the_page(self):
+        get, _ = list_prices()
+        chat = chat_block()
+        self.blocks(chat)
+        prices.refresh([chat], "p", {"from": "2026-09-04", "to": "2026-10-03"}, get=get, today=date(2026, 10, 3))
+        self.facts()
+        self.assertNotIn("g-example", [x["id"] for x in self.page()["sections"]])
+
+    def test_the_filter_finds_a_card_by_its_words_its_block_its_service_or_its_person(self):
         self.keep(kind="saved", what="Resize", baseline_monthly=100.0, expected_monthly=40.0, why="The queue never needed eight vCPUs.")
         self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
         self.facts()
         words = self.sec(self.page(), "s-log")["rows"][0]["search"]
-        for want in ("resize", "sam", "aws_db_instance.db", "main.tf:1", "vcpus"):
+        for want in ("resize", "sam", "aws_db_instance.db", "main.tf:1", "vcpus", "amazonrds"):
             self.assertIn(want, words)
 
     def test_a_block_at_no_charge_shows_its_usage_as_the_evidence(self):
@@ -355,7 +388,7 @@ class Review(Home):
         self.facts()
         review_ = self.page()
         c = self.sec(review_, "s-log")["rows"][0]
-        self.assertEqual((c["status"]["t"], self.text(c["result"]), c["bars"]), ("As chosen", "On the bill at no charge, as chosen.", None))
+        self.assertEqual((self.text(c["result"]), c["bars"]), ("No charge, as chosen", None))
         fields = {x["k"]: x.get("list") for x in c["fields"]}
         self.assertEqual(fields["Bill lines"], ["CA-Requests-Tier2-HTTPS · 3,005 Requests · no charge", "EU-DataTransfer-Out-Bytes · 0.04361 GB · no charge"])
         self.assertIsNone(self.sec(review_, "s-quiet"))
@@ -365,7 +398,8 @@ class Review(Home):
         self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
         self.facts()
         fields = {x["k"]: self.text(x.get("v")) for x in self.sec(self.page(), "s-log")["rows"][0]["fields"]}
-        self.assertEqual(fields["Now"], "$4.62 a month · from the bill Sep 21 – Oct 3, the 13 days since the decision, at a month's rate")
+        self.assertEqual(fields["Now"], "$4.62 a month · Sep 21 – Oct 3, at a month's rate")
+        self.assertEqual((review.span("2026-11-08", "2026-11-21"), review.span("2026-10-23", "2026-11-21")), ("Nov 8–21", "Oct 23 – Nov 21"))
 
     def test_a_unit_price_keeps_four_significant_digits(self):
         f = page.Fmt("USD")
@@ -377,20 +411,25 @@ class Review(Home):
         self.facts()
         review_ = self.page()
         quiet = self.sec(review_, "s-quiet")
-        self.assertEqual((quiet["title"], quiet["fold"], quiet["rows"][0]["compact"], quiet["rows"][0]["status"]["t"]), ("Not counted · 1", True, True, "Not on the bill"))
+        self.assertEqual((quiet["title"], quiet["fold"], quiet["rows"][0]["compact"], self.text(quiet["rows"][0]["result"])), ("Not counted · 1", True, True, "Not on the bill"))
+        self.assertNotIn("note", quiet)
         self.assertEqual(self.sec(review_, "s-log")["empty"], "Nothing here counts on the bill yet.")
-        self.assertEqual(self.text(review_["head"]["say"]), "1 decision on record; none has changed the bill yet.")
+        self.assertEqual(self.text(review_["head"]["say"]), "1 decided. None has changed the bill yet.")
+        how = self.sec(review_, "s-how")
+        self.assertEqual((how["title"], how["fold"], len(how["notes"])), ("How it's counted", True, 4))
+        self.assertEqual(review_["foot"], "~ estimate · AWS bill · computed by code, not a model")
 
     def test_the_report_draws_the_review_and_report_builder_keeps_its_page(self):
         self.keep()
         self.blocks(db_block())
         self.facts()
         data = decisions.check()
-        self.assertEqual((data["page"]["schema"], data["review"]["schema"]), (1, 3))
+        self.assertEqual((data["page"]["schema"], data["review"]["schema"]), (1, 4))
         self.assertEqual([s["id"] for s in data["page"]["sections"]], ["s-dec", "s-acc"], "Report Builder's page is as it was")
         html = report.render(data)
         self.assertIn('"head":{"title":"Decision Tracking"', html)
-        self.assertIn('<meta name="dif-layout" content="review-3">', html)
+        self.assertIn('<meta name="dif-layout" content="review-4">', html)
+        self.assertNotIn("Data through", html)
         self.assertIn('<div class="dif-layout solo">', html)
 
     def test_a_page_drawn_with_an_older_layout_is_redrawn(self):
@@ -401,7 +440,7 @@ class Review(Home):
         report.build()
         self.assertTrue(report.is_current())
         with open(config.path("report.html")) as fh:
-            old = fh.read().replace('content="review-3"', 'content="review-2"')
+            old = fh.read().replace('content="review-4"', 'content="review-3"')
         with open(config.path("report.html"), "w") as fh:
             fh.write(old)
         self.assertFalse(report.is_current())
@@ -452,11 +491,11 @@ class Page(Home):
         self.assertEqual(result["totals"]["avoided_monthly"], 470.0)
 
     def test_a_kind_that_points_the_other_way_is_flagged(self):
-        self.keep(kind="accepted", baseline_monthly=0.000915, expected_monthly=0.0)
+        self.keep(kind="accepted", baseline_monthly=10.0, expected_monthly=5.0)
         self.blocks(db_block())
         self.facts()
         row = self.section(decisions.check(), "s-dec")["rows"][0]
-        self.assertEqual(row["flags"], ["Expected cost goes from $0.00092 to $0.00. By direction this reads as Saved, not Accepted."])
+        self.assertEqual(row["flags"], ["Expected cost goes from $10.00 to $5.00. By direction this reads as Saved, not Accepted."])
         self.assertIn("Check", [m["t"] for m in row["meta"]])
 
     def test_a_reason_drafted_by_dif_is_flagged(self):

@@ -37,10 +37,11 @@ report. There's one button, Why?, and its target always says which button, which
   Change every product's copy together.
   `dif_devtools/display.py` writes numbers exactly as the script does; `tests/formats.json` holds both to it.
 - Decision Tracking is a review of decisions, not the bill: spend by service, team and month is Report Builder's job.
-  `review.py` works out its page (`review` in `decisions.json`): one card per decision (when, who made the call, what, could
-  have been against what is, what it's worth a month and so far), evidence when it opens, what needs a look first.
+  `review.py` works out its page (`review` in `decisions.json`): To decide first, then one card per decision. A card's face
+  holds only what its one action needs (what, could have been against what is, a month, when and where); its foot has at
+  most one button, outside the click that opens the card; the evidence opens with the decision first, then the figures.
   `assets/review.js` and `review.css` draw it, DevTools' own. Who is the author of the commit that holds the record; Copy for
-  your review copies a line the editor reads from `targets`, never from the page. `page.py` writes
+  review copies a line the editor reads from `targets`, never from the page. `page.py` writes
   `page`, the rows Report Builder and Core draw with the shared script; Your Cloud Spend reads it, so its shape stays.
   Neither holds a local path. The rows share ids, so one `targets` serves both.
 - Counting holds up when checked: a block the bills never held counts nothing; one that stopped billing counts only the

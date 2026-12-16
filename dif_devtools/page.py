@@ -89,10 +89,11 @@ def _short(label: Optional[str]) -> Optional[str]:
 def flags(r: Dict[str, Any], f: Fmt) -> List[str]:
     """What a reader should check: a kind that points the other way, and a reason written by DIF rather than the person.
 
-    The kind is judged on the two figures fixed when it was decided, so a day's noise on the bill can't flip it."""
+    The kind is judged on the two figures fixed when it was decided, so a day's noise on the bill can't flip it, and a
+    difference under a cent says nothing."""
     out = []
     kind, base, expected, rejected = r.get("kind"), r.get("baseline_monthly"), r.get("expected_monthly"), r.get("rejected_monthly")
-    if kind in ("saved", "accepted") and base is not None and expected is not None and expected != base:
+    if kind in ("saved", "accepted") and base is not None and expected is not None and not dec.same(expected, base):
         reads = "saved" if expected < base else "accepted"
         if reads != kind:
             out.append(f"Expected cost goes from {f.exact(base)} to {f.exact(expected)}. "

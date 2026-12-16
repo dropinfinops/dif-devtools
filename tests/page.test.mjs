@@ -46,6 +46,7 @@ decisions.write(folder, dict(base, kind='accepted', what='Production database to
                              instead='Single-AZ, the setting it replaced', instead_source='Bill before the change', rejected_monthly=15.0, why_by='dif'), 'Checkout <b>cannot</b> go down.')
 decisions.write(folder, dict(base, kind='avoided', what='Run batch jobs on Spot', block='aws_db_instance.d', baseline_monthly=30.0,
                              expected_monthly=30.0, rejected_monthly=95.0), 'Jobs retry.')
+decisions.write(folder, dict(base, kind='saved', what='Drop the old queue', block='aws_sqs_queue.old', baseline_monthly=5.0, expected_monthly=0.0), 'Nothing reads it.')
 sys.stdout.write(report.render(decisions.check()))
 `;
 const report = process.argv[2] ? readFileSync(resolve(process.argv[2]), 'utf8')
@@ -119,32 +120,48 @@ await run(`window.postMessage({ type: 'report', html: ${JSON.stringify(report)} 
 await sleep(1500);
 
 const drawn = await run(`return (window.sent || []).find((m) => m.type === 'rendered') || null;`);
-check('the page drew inside the panel, with its own script', drawn && drawn.rows === 6 && drawn.actions > 0, JSON.stringify(drawn));
-check('the panel marks it as in the editor, so the card buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.acts .btn')).display !== 'none';`));
+check('the page drew inside the panel, with its own script', drawn && drawn.rows === 7 && drawn.actions > 0, JSON.stringify(drawn));
+check('the panel marks it as in the editor, so the card buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.cd-foot .btn')).display !== 'none';`));
+check('in the editor the file is a link to the block; on paper it is plain text', await run(`const ft = d.querySelector('#d-platform-aws-db-instance-a .cd-foot');
+  return getComputedStyle(ft.querySelector('.go')).display !== 'none' && getComputedStyle(ft.querySelector('.plain')).display === 'none';`));
 const lede = await run(`return d.querySelector('.lede').textContent;`);
-check('one sentence answers first, from code, and no figure is a total', lede
-  === 'Your decisions save $10.00 a month on the bill ($10.00 so far), avoid ~$125.00 a month, and add $15.00 a month on purpose. 2\u00a0things need a look.', JSON.stringify(lede));
+check('one sentence: decisions first, then what they are worth, never a total', lede
+  === '3 to decide. 5 decided: $10.00 a month saved, ~$125.00 avoided, $15.00 on purpose.', JSON.stringify(lede));
+check('the date is said once, in the top bar', await run(`return !d.querySelector('.hd > .eyebrow');`));
 check('no squares of figures', await run(`return !d.querySelector('.af, .ans');`));
-check('what needs a look comes first, the first one open with its evidence', await run(`const r = d.querySelector('#s-look details.dcard'); return r.open && r.id === 'm-platform-aws-db-instance-e' && !!r.querySelector('.rec');`));
-check('a card says who made the call and when', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a'); return c.querySelector('.av').textContent + ' ' + c.querySelector('.wn').textContent + c.querySelector('.wd').textContent;`) === 'S Sam · Sep 1');
+check('To decide comes first, biggest change first, nothing open, one button on its face', await run(`const r = d.querySelector('#s-look .dcard');
+  return r.id === 'm-platform-aws-db-instance-e' && !d.querySelector('#s-look details[open]') && [...r.querySelectorAll('.cd-foot button.btn')].map((b) => b.textContent).join() === 'Decide';`));
+check('a settled card has no button on its face, and says when and where', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a');
+  return c.querySelectorAll('.cd-foot button.btn').length + ' ' + c.querySelector('.cd-foot .mt').innerText + ' ' + !c.querySelector('.av, .st, .qt, .rs');`), '0 Sep 1 · main.tf:1 true');
 check('could have been against what is, on its face', await run(`return [...d.querySelectorAll('#d-platform-aws-db-instance-b .br .bk')].map((e) => e.textContent).join(' | ');`) === 'Could have been | What is');
-check('an estimate is dashed and marked ~', await run(`const c = d.querySelector('#d-platform-aws-db-instance-b'); return !!c.querySelector('.br.could .bf.est') && c.querySelector('.br.could .bv').textContent === '~$90.00 a month' && !!c.querySelector('.res .est');`));
-check('the person\'s words stay words', await run(`const w = d.querySelector('#d-platform-aws-db-instance-c'); return !w.querySelector('.qt b') && w.querySelector('.qt').textContent.includes('Checkout <b>cannot</b> go down.');`));
-check('a reason drafted by dif says so', await run(`return d.querySelector('#d-platform-aws-db-instance-c .flag').textContent.startsWith('Drafted by dif');`));
+check('an estimate is marked ~, and only that', await run(`const c = d.querySelector('#d-platform-aws-db-instance-b');
+  return c.querySelector('.br.could .bv').textContent === '~$90.00' && getComputedStyle(c.querySelector('.br.could .bf')).outlineStyle === 'none'
+    && getComputedStyle(c.querySelector('.res .est')).borderBottomStyle === 'none';`));
+check('the person\'s words stay words, inside the card', await run(`const w = d.querySelector('#d-platform-aws-db-instance-c .rf .eyebrow').parentElement;
+  return w.firstChild.textContent === 'Why' && !w.querySelector('b') && w.textContent.includes('Checkout <b>cannot</b> go down.');`));
+check('a reason drafted by dif puts the card under To decide, in a few words', await run(`const c = d.querySelector('#s-look #d-platform-aws-db-instance-c');
+  return c.querySelector('.res.attn').textContent + ' | ' + c.querySelector('.cd-foot .btn').textContent;`) === 'dif drafted this reason. Confirm or rewrite it. | Change');
+check('what the bill can\'t count is folded, and How it\'s counted too', await run(`return !d.querySelector('#s-quiet details.fold').open && !d.querySelector('#s-how details.fold').open;`));
 check('the PDF button is on the page', await run(`return !!d.querySelector('.hd button.print');`));
 
 // A card opens to its evidence, with a year of the block's cost.
-await click('#d-platform-aws-db-instance-a > summary');
-check('a card opens to its evidence', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a'); return c.open && [...c.querySelectorAll('.rf .eyebrow')].map((e) => e.textContent).includes('Now');`));
+await click('#d-platform-aws-db-instance-a summary');
+check('a card opens to its evidence, the decision first', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a'); const k = [...c.querySelectorAll('.rf .eyebrow')].map((e) => e.textContent);
+  return c.querySelector('details').open && k[0] === 'Why' && k.includes('Now');`));
 check('the evidence shows a year of its cost, the decision marked', await run(`const s = d.querySelector('#d-platform-aws-db-instance-a .spk svg'); return !!s && s.querySelectorAll('circle').length === 2;`));
 
 // The filter keeps the cards that hold every word typed.
 await run(`const i = d.querySelector('.flt input'); i.value = 'haiku'; i.dispatchEvent(new Event('input')); return 1;`);
-check('the filter keeps only the cards that match', await run(`return [...d.querySelectorAll('details.dcard')].filter((c) => !c.hidden).map((c) => c.id).join(',') + ' ' + d.querySelector('.fc').textContent;`)
-  === 'd-platform-aws-db-instance-b 1 of 6');
+check('the filter keeps only the cards that match', await run(`return [...d.querySelectorAll('.dcard')].filter((c) => !c.hidden).map((c) => c.id).join(',') + ' ' + d.querySelector('.fc').textContent;`)
+  === 'd-platform-aws-db-instance-b 1 of 7');
 check('a section with nothing left is hidden', await run(`return d.querySelector('#s-look').hidden && !d.querySelector('#s-log').hidden;`));
+await run(`const i = d.querySelector('.flt input'); i.value = 'queue'; i.dispatchEvent(new Event('input')); return 1;`);
+check('a match in a folded section opens the fold', await run(`const fd = d.querySelector('#s-quiet details.fold'); return fd.open && !fd.querySelector('.dcard').hidden;`));
+await run(`const i = d.querySelector('.flt input'); i.value = 'zzz (*[\\\\'; i.dispatchEvent(new Event('input')); return 1;`);
+check('nothing matched says so, whatever was typed', await run(`const n = d.querySelector('.nomatch'); return !n.hidden && n.textContent;`) === 'Nothing matches “zzz (*[\\”.');
 await run(`const i = d.querySelector('.flt input'); i.value = ''; i.dispatchEvent(new Event('input')); return 1;`);
-check('clearing the filter brings every card back', await run(`return [...d.querySelectorAll('details.dcard')].every((c) => !c.hidden) && d.querySelector('.fc').textContent === '';`));
+check('clearing the filter brings every card back, and folds close again', await run(`return [...d.querySelectorAll('.dcard')].every((c) => !c.hidden) && d.querySelector('.fc').textContent === ''
+  && d.querySelector('.nomatch').hidden && !d.querySelector('#s-quiet details.fold').open;`));
 
 // Only a person's click reaches the editor, and it names the card, never a file.
 const before = await sent('act');
@@ -154,12 +171,15 @@ check('a click made by a script sends nothing', (await sent('act')) === before);
 await inReport(`parent.postMessage({ type: 'press', act: 'decide' }, '*')`);
 await sleep(300);
 check('an order posted by the report itself is ignored', (await sent('act')) === before);
-await click('#m-platform-aws-db-instance-e .btn.pri');
+await click('#m-platform-aws-db-instance-e .cd-foot .btn.pri');
 const act = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
 check("a person's click sends the action and the card", act && act.act === 'decide' && /^m-/.test(act.target) && !JSON.stringify(act).includes('/'), JSON.stringify(act));
 await click('#d-platform-aws-db-instance-a [data-act*="copy"]');
 const copied = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
-check('Copy for your review names the card, never the words', copied && copied.act === 'copy' && copied.target === 'd-platform-aws-db-instance-a' && Object.keys(copied).length === 3, JSON.stringify(copied));
+check('Copy for review names the card, never the words', copied && copied.act === 'copy' && copied.target === 'd-platform-aws-db-instance-a' && Object.keys(copied).length === 3, JSON.stringify(copied));
+await click('#d-platform-aws-db-instance-a .cd-foot .go');
+const opened = await run(`return (window.sent || []).filter((m) => m.type === 'act').pop() || null;`);
+check('the file in the foot opens the block', opened && opened.act === 'open' && opened.target === 'd-platform-aws-db-instance-a', JSON.stringify(opened));
 
 const pdfs = await sent('pdf');
 await click('.hd button.print');

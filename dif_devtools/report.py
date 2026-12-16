@@ -16,7 +16,8 @@ from typing import Any, Dict, Optional
 from . import __version__, config, display, review
 
 # The buttons on a row act in the editor, so they show only there. A copy passed on as a file or a PDF has none.
-PAGE_CSS = "[data-act]{display:none!important}.in-editor .acts [data-act]{display:inline-flex!important}"
+PAGE_CSS = ("[data-act]{display:none!important}.in-editor .acts [data-act],.in-editor .cd-foot [data-act]{display:inline-flex!important}"
+            ".in-editor .cd-foot .plain{display:none}")
 
 
 def _logo() -> str:
@@ -45,8 +46,7 @@ def render(data: Dict[str, Any], masked: bool = False) -> str:
     nav = "".join(f'<a class="nav-a" href="#{esc(sid)}"><span class="n">{esc(name)}</span></a>' for sid, name in page["nav"])
     payload = json.dumps(page, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
     tag = '<span class="dif-tag">Masked</span>' if masked else ""
-    foot = (f'<footer class="foot"><span>{esc(page["foot"])}</span><span>Data through {esc(page["as_of"])}</span>'
-            f'<span>Computed by code, not a model</span><span>dif DevTools {__version__}</span></footer>')
+    foot = f'<footer class="foot"><span>{esc(page["foot"])}</span><span>dif DevTools {__version__}</span></footer>'
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'{_layout()}<title>Decision Tracking</title><style>{display.stylesheet()}{display.read_asset("review.css")}{PAGE_CSS}</style></head><body><div class="dif">'
             f'<header class="dif-top">{_logo()}<div class="bar"></div><div class="sec">DevTools</div>{tag}<div class="grow"></div>'

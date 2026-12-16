@@ -39,16 +39,16 @@ shows on its own: spend that came back, or a cost over its estimate.
 - **Accepted:** this costs more, on purpose, and here's why.
 
 **Decision Tracking,** your decisions and what each one changed, not a report of the bill (spend by service and month
-is Your Cloud Spend, from [Report Builder](../../dif-report-builder)). One sentence says what your decisions are worth on
-the bill. Then one card per decision, newest first, each answering the same questions in the same order: when, who made
-the call (the author of the commit that holds the record), what was decided, **what could have been** against **what is**,
-and what that's worth, a month and so far. The person's own reason sits under it. Open a card for its evidence: what was
-expected, the bill before and now with the days read, its bill lines, a year of the block's cost, and the record's commit.
-What needs a look comes first: spend that came back, a cost over its estimate, a cost that moved with nothing on record. What
-the bill can't count (a block gone from the code, or one the bills never held) is folded away at the end. Type in the filter
-to find a block, a file, a person or a word from a reason. In the editor the buttons work: **Decide**, **Change**,
-**Why?**, **Open** the block, and **Copy for your review**, one line to paste into a self-review, a PR or a
-wins channel. It's current whenever you look, because Update and every recorded decision redraw it. It's a single HTML file
+is Your Cloud Spend, from [Report Builder](../../dif-report-builder)). It follows a decision's flow. One sentence says how
+many are to decide and decided, and what the decided ones are worth. **To decide** comes first, the biggest change first:
+a cost that moved with nothing on record, a saving that came back, a cost over its estimate, a record to confirm. Each has
+one button, **Decide** or **Change**. Then **Decided**, newest first. A card's face holds what was decided, **what could
+have been** against **what is**, what that's worth a month, and when and where (in the editor the file opens the block).
+Open a card for the rest, the decision first (why, who made the call, the record and its commit) and then the figures
+(expected, before, now, so far, the bill lines, a year of the block's cost). Inside a decided card: **Change**, and **Copy
+for review**, one line to paste into a self-review, a PR or a wins channel. What the bill can't count (a block gone from
+the code, or one the bills never held) and how it's counted are folded away at the end. Type in the filter to find a
+service, a file, a person or a word from a reason. It's current whenever you look, because Update and every recorded decision redraw it. It's a single HTML file
 with no network calls, plus a PDF (its PDF button), so it opens anywhere.
 
 **Beside the code, quietly:** a line above each decided block says what the decision did ("Avoided ~$1.04/mo vs Claude

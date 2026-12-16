@@ -68,7 +68,8 @@ window.addEventListener('message', (e) => {
   // Report in the editor opens the page at a block's row.
   if (m.type === 'reveal') {
     const row = frame.contentDocument && frame.contentDocument.getElementById(m.id);
-    if (row) { row.open = true; row.scrollIntoView({ block: 'start' }); }
+    const fold = row && (row.matches('details') ? row : row.querySelector('details'));
+    if (row) { if (fold) fold.open = true; row.scrollIntoView({ block: 'start' }); }
   }
   // The editor test presses a row's button from the extension side, since a scripted click in the page is ignored.
   if (m.type === 'press') {
