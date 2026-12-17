@@ -63,6 +63,9 @@ report. There's one button, Why?, and its target always says which button, which
 - The option not taken is the setting an edit replaced, else the other option DIF priced for the block, else the bill
   before. Which swaps DIF prices lives in `dif_devtools/assets/alternatives.json`; change `docs/alternatives.md` with it.
   Prices are read during Update only (`prices.py`), and everything else reads `prices.json`.
+- A move with no decision is found by `moves.py` alone, for both pages and the editor's line: last week's typical day against
+  the four weeks before it, held until the cost goes back, on the days the facts hold (`window.daily_days`, 60 from engine
+  0.9.0). Facts from an older engine fall back to 30 days against 30, so a move is never hidden.
 - Decide is offered for an edited cost setting, a block at 1% of the bill, or a block that moved with no decision. "Record
   this" in chat always works. After each reply while the card is open, code writes one "In the card" line.
 - Which settings are cost settings lives in `dif_devtools/assets/cost_settings.json`. Change `docs/cost-settings.md` with it.

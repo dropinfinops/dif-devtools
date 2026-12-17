@@ -316,7 +316,8 @@ def _finish(block: Dict[str, Any], total: float) -> Dict[str, Any]:
     return dict(block, lines=lines, months=dict(block["months"]), days=dict(block["days"]), resource_ids=block["resource_ids"][:5],
                 resources=len(block["resource_ids"]), cost_30d=round(block["cost_30d"], 6), effective_30d=round(block["effective_30d"], 6),
                 prior_30d=round(block["prior_30d"], 6), bill_share_pct=round(100 * block["effective_30d"] / total, 2) if total else 0.0,
-                monthly_30d=round(sum(l["effective_cost"] for l in lines if l["monthly"]), 6))
+                monthly_30d=round(sum(l["effective_cost"] for l in lines if l["monthly"]), 6),
+                monthly_prior_30d=round(sum(l["effective_prior"] for l in lines if l["monthly"]), 6))
 
 
 def join(section: Dict[str, Any], index: Index, accounts: Optional[Dict[str, str]] = None) -> Tuple[Dict[str, Any], Dict[str, Dict[str, float]]]:
@@ -325,12 +326,17 @@ def join(section: Dict[str, Any], index: Index, accounts: Optional[Dict[str, str
     unattached = []
     matched = 0.0
     months_by_team: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    bills_from = (section.get("window") or {}).get("bills_from") or {}
     for resource in section["resources"]:
         key = index.owner_of(resource["id"])
         team, source = None, None
         if key:
             block = index.blocks[key]
             _add_resource(block, resource)
+            # The latest first day of its resources' bills: before it, the block's days are days the bill doesn't show.
+            began = bills_from.get(resource.get("account"))
+            if began and (not block.get("bill_from") or began > block["bill_from"]):
+                block["bill_from"] = began
             matched += resource["effective_30d"]
             team, source = block.get("team"), block.get("team_source")
         else:

@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import decisions as dec
-from . import config, display, prices
+from . import config, display, moves as found_moves, prices
 
 SCHEMA = 1
 MATERIAL_30D = 0.05  # a move smaller than this over 30 days isn't shown; config.json's materiality_30d changes it
@@ -235,20 +235,31 @@ def unrecorded(blocks: List[Dict[str, Any]], records: List[Dict[str, Any]]) -> L
             and b.get("key") not in keys and max(abs(b.get("effective_30d") or 0), abs(b.get("prior_30d") or 0)) >= 0.005]
 
 
-def _change(b: Dict[str, Any]) -> float:
-    return (b.get("effective_30d") or 0.0) - (b.get("prior_30d") or 0.0)
+def held(blocks_doc: Dict[str, Any]) -> int:
+    """How many days of daily cost the facts hold, as the engine says (it didn't before 0.9.0, when it held 14)."""
+    return int((blocks_doc.get("window") or {}).get("daily_days") or found_moves.OLD_FACTS_DAYS)
 
 
-def _move_fork(now: float, before: float, f: Fmt) -> Optional[Dict[str, Any]]:
-    return _fork("none", now, before, "Previous 30 days", False, f, none=True)
+def before_label(m: Dict[str, Any]) -> str:
+    """What the cost before a move is: the four weeks before the day it began, or, by fees or from older facts, 30 days."""
+    return f"Before {day(m['since'])}" if m.get("since") else "Previous 30 days"
 
 
-def move_row(b: Dict[str, Any], roots: Dict[str, str], f: Fmt) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
-    now, before = b.get("effective_30d") or 0.0, b.get("prior_30d") or 0.0
+def move_note(days_held: int) -> str:
+    return "last week vs the 4 weeks before it moved" if days_held > found_moves.NEEDED else "last 30 days vs the 30 before"
+
+
+def _move_fork(now: float, before: float, label: str, f: Fmt) -> Optional[Dict[str, Any]]:
+    return _fork("none", now, before, label, False, f, none=True)
+
+
+def move_row(b: Dict[str, Any], m: Dict[str, Any], roots: Dict[str, str], f: Fmt) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
+    now, before = m["now"], m["before"]
     where = _where(_rel(b, roots), b.get("line"))
     rid = "m-" + slug(f"{b.get('stack')}-{b.get('address')}")
     row = {"id": rid, "none": True, "title": b.get("name") or b.get("address"), "meta": [_t(where, cls="loc")],
-           "impact": [_t(f.signed(now - before))], "compare": [_t(f"{f.m(now)}, was {f.m(before)}")], "fork": _move_fork(now, before, f),
+           "impact": [_t(f.signed(now - before))], "compare": [_t(f"{f.m(now)}, was {f.m(before)}")],
+           "fork": _move_fork(now, before, before_label(m), f),
            "fields": [{"k": "Block", "list": [b.get("address")]}],
            "actions": [{"act": "decide", "label": "Decide", "primary": True}, {"act": "why", "label": "Why?", "link": True}]
            + ([{"act": "open", "label": f"Open {where}", "link": True}] if b.get("file") else [])}
@@ -263,16 +274,18 @@ def event_row(stack: str, last: str, members: List[Dict[str, Any]], f: Fmt) -> T
     addresses = [b.get("address") for b in sorted(members, key=lambda b: -(b.get("prior_30d") or 0))]
     rid = "e-" + slug(f"{stack}-{last}")
     row = {"id": rid, "none": True, "title": f"{stack} stopped billing", "meta": [_t(f"{len(members)} blocks", cls="loc"), _t(f"last billed {day(last)}")],
-           "impact": [_t(f.signed(-before))], "compare": [_t(f"{f.m(0)}, was {f.m(before)}")], "fork": _move_fork(0.0, before, f),
+           "impact": [_t(f.signed(-before))], "compare": [_t(f"{f.m(0)}, was {f.m(before)}")], "fork": _move_fork(0.0, before, "Previous 30 days", f),
            "fields": [{"k": "Blocks", "list": addresses}], "actions": [{"act": "why", "label": "Why?", "link": True}]}
     target = {"kind": "event", "stack": stack, "last_day": last, "addresses": addresses, "keys": [b.get("key") for b in members]}
     return row, target
 
 
 def no_decision(blocks: List[Dict[str, Any]], records: List[Dict[str, Any]], roots: Dict[str, str], f: Fmt, threshold: float,
-                as_of: date, move: Any = None, event: Any = None) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, str]]:
+                as_of: date, move: Any = None, event: Any = None,
+                days_held: int = found_moves.OLD_FACTS_DAYS) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, str]]:
     """What moved with nothing on record. Blocks that stopped billing on the same day in one stack are grouped first, so a
-    stack taken down reads as the one event it was; then each other block counts if it moved by the threshold or more."""
+    stack taken down reads as the one event it was; then each other block counts if `moves` finds it moved by the threshold
+    or more: a week's typical day against the four weeks before it, held until the cost goes back (moves.py)."""
     found = unrecorded(blocks, records)
     groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
     for b in found:
@@ -291,10 +304,11 @@ def no_decision(blocks: List[Dict[str, Any]], records: List[Dict[str, Any]], roo
             done.add(b.get("key"))
             lens[b.get("key")] = f"Stopped billing {day(last)}, no decision"
     for b in found:
-        if b.get("key") in done or abs(_change(b)) < threshold - 1e-12:
+        m = None if b.get("key") in done else found_moves.move(b, as_of, days_held, threshold)
+        if not m:
             continue
-        row, target, line = (move or move_row)(b, roots, f)
-        rows.append((abs(_change(b)), row))
+        row, target, line = (move or move_row)(b, m, roots, f)
+        rows.append((abs(m["now"] - m["before"]), row))
         targets[row["id"]] = target
         lens[b.get("key")] = line
     return [row for _, row in sorted(rows, key=lambda x: -x[0])], targets, lens
@@ -376,7 +390,8 @@ def build(result: Dict[str, Any], blocks_doc: Dict[str, Any], document: Dict[str
     decided_rows = [row for _, row in sorted(decided, key=lambda x: x[0])]
 
     threshold = float(cfg.get("materiality_30d", MATERIAL_30D))
-    moves, move_targets, move_lens = no_decision(blocks, records, roots, f, threshold, as_of)
+    days_held = held(blocks_doc)
+    moves, move_targets, move_lens = no_decision(blocks, records, roots, f, threshold, as_of, days_held=days_held)
     targets.update(move_targets)
     lens.update(move_lens)
     priced = (config.read_json("prices.json", default={}) or {}).get("blocks") or {}
@@ -390,7 +405,7 @@ def build(result: Dict[str, Any], blocks_doc: Dict[str, Any], document: Dict[str
              {"key": "none", "label": "No decision", "text": str(len(moves)), "dot": bool(moves), "href": "s-moves" if moves else "s-dec"}]
     sections = []
     if moves:
-        sections.append({"id": "s-moves", "title": "No decision", "note": "last 30 days vs the 30 before", "rows": moves})
+        sections.append({"id": "s-moves", "title": "No decision", "note": move_note(days_held), "rows": moves})
     sections.append({"id": "s-dec", "title": "Decided", "rows": decided_rows,
                      "empty": None if decided_rows else "Nothing decided yet. Press Decide on a block, and the decision lands here with what it changed."})
     if shown:

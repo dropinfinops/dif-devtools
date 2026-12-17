@@ -15,7 +15,7 @@ from datetime import date, timedelta
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import dif_devtools  # noqa: E402
-from dif_devtools import blocks, card, config, decisions, display, page, prices, report, review, stacks  # noqa: E402
+from dif_devtools import blocks, card, config, decisions, display, moves, page, prices, report, review, stacks  # noqa: E402
 import devtools  # noqa: E402
 
 BEDROCK = "Claude Haiku 4.5 (Amazon Bedrock Edition)"
@@ -287,7 +287,7 @@ class Review(Home):
     def test_a_card_answers_when_what_could_have_been_what_is_and_so_far(self):
         self.keep(kind="saved", what="Resize", date="2026-09-01", baseline_monthly=100.0, expected_monthly=40.0, instead="gp2, the setting it replaced",
                   instead_source="Bill before the change", rejected_monthly=100.0)
-        self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}, months={"2026-08": 100.0, "2026-09": 80.0, "2026-10": 4.0},
+        self.blocks(db_block(days={"2026-11-01": 1.0, "2026-11-02": 1.0}, months={"2026-08": 100.0, "2026-09": 80.0, "2026-10": 4.0},
                              lines=[line("USE1-InstanceUsage:db.t3.medium", 28.0, 720.0)], service_category="Databases"))
         self.facts(as_of="2026-11-02")
         c = self.sec(self.page(), "s-log")["rows"][0]
@@ -594,6 +594,150 @@ class Page(Home):
         self.blocks(db_block())
         self.facts()
         self.assertIn('<span class="dif-tag">Masked</span>', report.render(decisions.check(), masked=True))
+
+
+def stepped(levels, as_of="2026-10-03", held=60):
+    """A daily cost, oldest first: each (days, cost a day) in turn, ending on as_of. Days not listed are at zero."""
+    x = [v for days, v in levels for _ in range(days)]
+    end = date.fromisoformat(as_of)
+    return {(end - timedelta(days=len(x) - 1 - i)).isoformat(): v for i, v in enumerate(x) if v} if len(x) <= held else None
+
+
+class Detector(unittest.TestCase):
+    """A week's typical day against the four weeks before it: raised fast, quiet otherwise, and held until the cost goes back."""
+
+    def windows(self, x, floor=0.05):
+        """What the card says on each day with 60 days behind it."""
+        return {t: moves.daily_move(x[t - 59:t + 1], floor) for t in range(59, len(x))}
+
+    def test_a_flat_cost_and_a_weekly_rhythm_never_move(self):
+        self.assertFalse(any(self.windows([1.0] * 120).values()))
+        self.assertFalse(any(self.windows(([1.0] * 5 + [0.4] * 2) * 20).values()), "weekends cost less every week: that's normal")
+
+    def test_a_step_is_raised_on_its_fourth_day_with_the_day_it_began(self):
+        x = [1.0] * 70 + [2.0] * 30
+        cards = self.windows(x)
+        self.assertEqual([t for t in range(70, 74) if cards[t]], [73], "four days of seven at the new level move the middle day")
+        self.assertEqual((cards[73]["start"] + 73 - 59, cards[73]["before"], cards[73]["now"]), (70, 1.0, 2.0))
+
+    def test_it_stays_while_the_cost_holds_and_goes_when_it_goes_back(self):
+        x = [1.0] * 70 + [2.0] * 20 + [1.0] * 10
+        cards = self.windows(x)
+        self.assertTrue(all(cards[t] and cards[t]["now"] > cards[t]["before"] for t in range(73, 93)),
+                        "held after the four weeks before it stopped being normal")
+        self.assertFalse(any(cards[t] and cards[t]["now"] > cards[t]["before"] for t in range(93, 100)), "back where it was")
+
+    def test_it_goes_once_the_weeks_before_it_leave_the_days_held(self):
+        x = [1.0] * 70 + [2.0] * 50
+        cards = self.windows(x)
+        self.assertTrue(cards[97])
+        self.assertFalse(any(cards[t] for t in range(98, 120)), "27 days after it began, the weeks before it are older than 60 days")
+
+    def test_a_spike_never_raises_a_block(self):
+        x = [1.0] * 120
+        x[80] = 50.0
+        self.assertFalse(any(self.windows(x).values()))
+
+    def test_a_few_days_up_and_back_reads_as_nothing(self):
+        x = [1.0] * 70 + [2.0] * 5 + [1.0] * 30
+        cards = self.windows(x)
+        self.assertTrue(cards[77], "four of the last seven days are still up")
+        self.assertFalse(any(cards[t] for t in range(78, 105)), "the weeks before the return were normal, so there's no fall")
+
+    def test_weeks_up_and_back_reads_as_a_fall_from_those_weeks(self):
+        """The weeks it was up became normal, so coming back is a fall with nothing on record: a saving someone may own."""
+        x = [1.0] * 70 + [2.0] * 20 + [1.0] * 10
+        fall = self.windows(x)[93]
+        self.assertEqual((fall["start"] + 93 - 59, fall["before"], fall["now"]), (90, 2.0, 1.0))
+
+    def test_a_new_cost_starts_from_nothing(self):
+        cards = self.windows([0.0] * 70 + [0.5] * 20)
+        self.assertEqual((cards[73]["before"], cards[73]["now"]), (0.0, 0.5))
+
+    def test_a_move_under_the_floor_is_not_raised(self):
+        self.assertFalse(any(self.windows([0.002] * 70 + [0.004] * 30, floor=0.10).values()), "6 cents a month, under 10")
+        self.assertTrue(any(self.windows([0.002] * 70 + [0.004] * 30, floor=0.05).values()))
+
+    def test_days_before_the_bill_began_are_not_read_as_a_cost_starting(self):
+        x = [0.0] * 40 + [1.0] * 20
+        self.assertTrue(moves.daily_move(x, 0.05), "read as zeros, a bill 20 days old looks like a new cost")
+        self.assertIsNone(moves.daily_move(x, 0.05, known=40), "the days before it are days nobody can see")
+        self.assertIsNone(moves.daily_move([1.0] * 60, 0.05, known=26), "a bill 34 days old is a day short of the test")
+        later = [0.0] * 10 + [1.0] * 40 + [2.0] * 10
+        found = moves.daily_move(later, 0.05, known=10)
+        self.assertEqual((found["start"], found["before"], found["now"]), (50, 1.0, 2.0), "a bill 50 days old is read from its start")
+
+    def test_a_fee_billed_once_a_month_counts_as_it_changed(self):
+        flat = stepped([(60, 1.0)])
+        found = moves.move({"days": flat, "monthly_30d": 1.0, "monthly_prior_30d": 0.0}, date(2026, 10, 3), 60, 0.05)
+        self.assertEqual(found, {"before": 30.0, "now": 31.0, "since": None})
+        self.assertIsNone(moves.move({"days": flat, "monthly_30d": 1.0, "monthly_prior_30d": 1.0}, date(2026, 10, 3), 60, 0.05))
+
+    def test_a_fee_is_not_new_when_the_30_days_before_predate_the_bill(self):
+        block = {"days": stepped([(40, 1.0)]), "monthly_30d": 1.0, "monthly_prior_30d": 0.0, "bill_from": "2026-08-25"}
+        self.assertIsNone(moves.move(block, date(2026, 10, 3), 60, 0.05))
+        self.assertIsNotNone(moves.move(dict(block, bill_from="2026-08-05"), date(2026, 10, 3), 60, 0.05))
+
+    def test_facts_from_an_older_engine_use_30_days_against_30(self):
+        block = {"days": stepped([(14, 1.0)]), "effective_30d": 12.0, "prior_30d": 10.0}
+        self.assertEqual(moves.move(block, date(2026, 10, 3), 14, 0.05), {"before": 10.0, "now": 12.0, "since": None})
+
+
+class Moves(Home):
+    """A move with no decision, on both pages and in the editor, from the days the facts hold."""
+
+    WINDOW = {"from": "2026-09-04", "to": "2026-10-03", "daily_days": 60}
+
+    def test_a_move_says_before_and_now_a_month_and_the_day_it_began(self):
+        self.blocks(db_block(now=45.0, before=30.0, service_category="Databases", days=stepped([(46, 1.0), (14, 2.0)])), window=self.WINDOW)
+        self.facts()
+        result = decisions.check()
+        row = self.section(result, "s-moves")["rows"][0]
+        self.assertEqual((self.text(row["impact"]), self.text(row["compare"])), ("+$30.00", "$60.00, was $30.00"))
+        self.assertEqual(self.section(result, "s-moves")["note"], "last week vs the 4 weeks before it moved")
+        self.assertEqual(result["lens"]["main.tf::aws_db_instance::db"], "Moved +$30.00/mo, no decision")
+        moved = next(c for c in result["review"]["sections"][0]["rows"] if c.get("none"))
+        self.assertEqual(self.text(moved["result"]), "Up $30.00 a month")
+        self.assertEqual([(r["k"], r["t"]) for r in moved["bars"]["rows"]], [("Before Sep 20", "$30.00"), ("Now", "$60.00")])
+        self.assertEqual(moved["foot"]["when"], "Sep 20")
+
+    def test_a_cost_that_went_back_is_not_listed_though_the_30_day_totals_differ(self):
+        self.blocks(db_block(now=30.0, before=40.0, days=stepped([(40, 1.0), (10, 2.0), (10, 1.0)])), window=self.WINDOW)
+        self.facts()
+        self.assertIsNone(self.section(decisions.check(), "s-moves"))
+
+    def test_a_bill_weeks_old_raises_nothing(self):
+        """A first install often has an export a few weeks old: every resource on it would otherwise read as a new cost."""
+        res = {"id": "db-orders-1", "account": "acct", "service": "AmazonRDS", "cost_30d": 20.0, "effective_30d": 20.0, "effective_prior_30d": 0.0,
+               "months": {"2026-09": 17.0, "2026-10": 3.0}, "days": stepped([(20, 1.0)]), "lines": []}
+        index = blocks.Index()
+        index.add_stack({"name": "s", "root": self.repo}, state(resource("aws_db_instance", "db", id="db-orders-1")))
+        joined = blocks.join({"window": dict(self.WINDOW, bills_from={"acct": "2026-09-14"}), "resources": [res], "without_id": []}, index)
+        found = next(b for b in joined[0]["blocks"] if b["status"] == "billed")
+        self.assertEqual(found["bill_from"], "2026-09-14")
+        self.facts()
+        self.blocks(dict(found, bill_from=None), window=self.WINDOW)
+        self.assertIsNotNone(self.section(decisions.check(), "s-moves"), "read as zeros, the bill's first day is a new cost")
+        self.blocks(found, window=self.WINDOW)
+        self.assertIsNone(self.section(decisions.check(), "s-moves"))
+
+    def test_a_spike_is_not_listed(self):
+        days = stepped([(60, 1.0)])
+        days["2026-09-30"] = 40.0
+        self.blocks(db_block(now=69.0, before=30.0, days=days), window=self.WINDOW)
+        self.facts()
+        self.assertIsNone(self.section(decisions.check(), "s-moves"))
+
+    def test_now_reads_only_its_own_14_days_however_many_the_facts_hold(self):
+        """Decided figures stay as they were when the facts went from 14 days to 60."""
+        self.keep(kind="saved", date="2026-09-13", baseline_monthly=100.0, expected_monthly=60.0)
+        figures = []
+        for held in (14, 60):
+            self.blocks(db_block(days=stepped([(held, 2.0)])), window=dict(self.WINDOW, daily_days=held))
+            self.facts()
+            record = decisions.check()["records"][0]
+            figures.append((record["actual_monthly"], record["now_from"], record["now_days"]))
+        self.assertEqual(figures, [(60.0, "2026-09-20", 14), (60.0, "2026-09-20", 14)])
 
 
 class Display(unittest.TestCase):

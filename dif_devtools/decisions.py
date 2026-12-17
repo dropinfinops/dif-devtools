@@ -25,7 +25,7 @@ from . import config, prices
 KINDS = ("saved", "avoided", "accepted")
 TOLERANCE = 1.10
 CHECK_DAYS = 30  # an estimate is checked against the bill once a decision has this many billed days
-RECENT_DAYS = 14  # the facts keep this many days per resource
+RECENT_DAYS = 14  # the bill now is read from at most this many days after a decision, however many the facts hold
 STOPPED_DAYS = 3  # a block whose last bill line is at least this old has stopped billing
 FIELDS = ("kind", "what", "who", "team", "block", "file", "service", "date", "baseline_monthly", "expected_monthly",
           "rejected_monthly", "instead", "instead_source", "instead_ratio", "why_by")
@@ -313,9 +313,9 @@ def _now(block: Dict[str, Any], decided: date, as_of: date, window: Dict[str, An
     Past 30 days with no bill line since the decision, it's the block's last 30 days.
     """
     days = {date.fromisoformat(d): v for d, v in (block.get("days") or {}).items()}
-    after = [v for d, v in days.items() if decided < d <= as_of]
+    span = min((as_of - decided).days, RECENT_DAYS)
+    after = [v for d, v in days.items() if as_of - timedelta(days=span) < d <= as_of]
     if after:
-        span = min((as_of - decided).days, RECENT_DAYS)
         value = round(sum(after) / span * 30 + (block.get("monthly_30d") or 0), 4)
         return value, (as_of - timedelta(days=span - 1)).isoformat(), as_of.isoformat(), span
     if (as_of - decided).days >= 30:

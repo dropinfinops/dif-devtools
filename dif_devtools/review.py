@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import display
 from . import decisions as dec
-from .page import MATERIAL_30D, MONTHS, Fmt, _bills, _lost, _rel, _t, _where, day, flags, no_decision, slug
+from .page import MATERIAL_30D, MONTHS, Fmt, _bills, _lost, _rel, _t, _where, day, flags, held, no_decision, slug
 
 SCHEMA = 4
 SPARK_MONTHS = 12
@@ -355,20 +355,24 @@ def _place(b: Dict[str, Any], roots: Dict[str, str]) -> str:
     return os.path.basename(b.get("file") or "") if rel.startswith("../") else rel
 
 
-def _move_bars(now: float, before: float, f: Fmt) -> Optional[Dict[str, Any]]:
+def _move_bars(now: float, before: float, f: Fmt, labels: Tuple[str, str] = ("30 days before", "Last 30 days")) -> Optional[Dict[str, Any]]:
     if max(now, before) <= 0 or min(now, before) < 0 or dec.same(now, before):
         return None
-    return {"rows": [{"k": "30 days before", "v": round(before, 6), "t": f.m(before), "side": "could"},
-                     {"k": "Last 30 days", "v": round(now, 6), "t": f.m(now), "side": "is"}], "gap": "none"}
+    return {"rows": [{"k": labels[0], "v": round(before, 6), "t": f.m(before), "side": "could"},
+                     {"k": labels[1], "v": round(now, 6), "t": f.m(now), "side": "is"}], "gap": "none"}
 
 
-def move_card(b: Dict[str, Any], roots: Dict[str, str], f: Fmt, as_of: date) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
-    now, before = b.get("effective_30d") or 0.0, b.get("prior_30d") or 0.0
+def move_card(b: Dict[str, Any], m: Dict[str, Any], roots: Dict[str, str], f: Fmt, as_of: date) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
+    """A move with no decision (moves.py): a month at the typical day before it began, against a month at last week's. A
+    move by fees alone, or from older facts, is the last 30 days against the 30 before."""
+    now, before, since = m["now"], m["before"], m.get("since")
     where = _where(_place(b, roots), b.get("line"))
+    labels = (f"Before {day(since)}", "Now") if since else ("30 days before", "Last 30 days")
     out = {"id": "m-" + slug(f"{b.get('stack')}-{b.get('address')}"), "none": True, "reason": "Moved with no decision", "stake": abs(now - before),
-           "title": b.get("name") or b.get("address"), "bars": _move_bars(now, before, f), "tone": "due",
+           "title": b.get("name") or b.get("address"), "bars": _move_bars(now, before, f, labels), "tone": "due",
            "result": [_t(f"{'Up' if now > before else 'Down'} {f.m(abs(now - before))} a month")],
-           "foot": _foot("", b.get("service_category"), where, bool(b.get("file"))), "fields": [], "spark": spark(b.get("months") or {}, as_of, f),
+           "foot": _foot(day(since) if since else "", b.get("service_category"), where, bool(b.get("file"))), "fields": [],
+           "spark": spark(b.get("months") or {}, as_of, f),
            "action": {"act": "decide", "label": "Decide"}, "inside": [{"act": "why", "label": "Why?"}],
            "search": " ".join([b.get("name") or "", b.get("address") or "", where, b.get("stack") or "", b.get("service") or "",
                                b.get("service_category") or "", "moved no decision"]).lower()}
@@ -437,8 +441,9 @@ def build(result_: Dict[str, Any], blocks_doc: Dict[str, Any], document: Dict[st
         (look if c.get("reason") else quiet if c["compact"] else log).append(c)
     threshold = float(cfg.get("materiality_30d", MATERIAL_30D))
     moves, _, _ = no_decision(blocks, records, roots, f, threshold, as_of,
-                              move=lambda b, roots_, f_: move_card(b, roots_, f_, as_of),
-                              event=lambda stack, last, members, f_: event_card(stack, last, members, f_, as_of))
+                              move=lambda b, m, roots_, f_: move_card(b, m, roots_, f_, as_of),
+                              event=lambda stack, last, members, f_: event_card(stack, last, members, f_, as_of),
+                              days_held=held(blocks_doc))
     look += moves
     look.sort(key=lambda c: (-(c.get("stake") or 0.0), c.get("date") or ""))
     log.sort(key=lambda c: c.get("date") or "", reverse=True)
