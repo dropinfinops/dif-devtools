@@ -86,7 +86,9 @@ def main():
     rows = []
     for i, day in enumerate(days):
         rows.append(aws_row(day, "Amazon Simple Storage Service", "AmazonS3", "USE1-TimedStorage-ByteHrs", 0.4, BUCKET, "GB-Mo", 12.0))
-        rows.append(aws_row(day, "Amazon Elastic Compute Cloud", "AmazonEC2", "USE1-NatGateway-Hours", 1.08 if i < 45 else 2.16, NAT))
+        # The NAT gateway doubles 15 days ago: a move with no decision, raised in its first week and held until a decision or
+        # until the four weeks before it leave the 60 days the facts hold.
+        rows.append(aws_row(day, "Amazon Elastic Compute Cloud", "AmazonEC2", "USE1-NatGateway-Hours", 1.08 if i < 60 else 2.16, NAT))
         if day.day == 1:
             rows.append(aws_row(day, "Amazon Route 53", "AmazonRoute53", "HostedZone", 0.5, ZONE, "Count", 1.0, "Usage"))
     with open(os.path.join(engine, "schema", "aws_focusv1.json"), encoding="utf-8") as fh:
