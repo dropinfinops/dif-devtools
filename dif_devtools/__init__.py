@@ -1,3 +1,3 @@
 """DIF DevTools: real bill context while you work, and a report that builds itself."""
 
-__version__ = "0.7.9"
+__version__ = "1.0.0"

@@ -1,8 +1,8 @@
 {
   "name": "dif-devtools",
   "displayName": "dif DevTools",
-  "description": "Real billed cost on your Terraform blocks, decisions recorded beside the code, and a report of what each decision changed: the cost that never happened, made visible.",
-  "version": "0.7.9",
+  "description": "See what each Terraform block costs in VS Code, straight from your cloud bill. Ask why a cost went up. Record the changes that save money, and get credit for them.",
+  "version": "1.0.0",
   "publisher": "dropinfinops",
   "license": "Apache-2.0",
   "private": true,
@@ -14,7 +14,16 @@
     "vscode": "^1.106.0"
   },
   "categories": [
-    "Other"
+    "Visualization"
+  ],
+  "keywords": [
+    "terraform",
+    "finops",
+    "cloud cost",
+    "aws",
+    "azure",
+    "gcp",
+    "focus"
   ],
   "main": "./extension/extension.js",
   "activationEvents": [
