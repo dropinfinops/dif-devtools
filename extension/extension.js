@@ -504,7 +504,7 @@ async function send(talk, question, prompt) {
     takeDraft(talk, draft);
     cardLine(talk);
   } catch (error) {
-    reply.text = `Couldn't reach the agent: ${error.message}`;
+    reply.text = error.message === chat.SIGNED_OUT ? error.message : `Couldn't reach the agent: ${error.message}`;
   } finally {
     talk.busy = false;
     talk.status = "";

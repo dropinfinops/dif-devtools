@@ -59,6 +59,9 @@ function statusFor(tool, input) {
   return "Working";
 }
 
+// Claude Code's own words for this ask for /login, which can't run in dif's panel.
+const SIGNED_OUT = "Claude Code isn't signed in. Sign in from Claude Code's own panel, or run `claude auth login` in a terminal, then ask again.";
+
 // One line of the agent's stream: any text to show, what it's doing, its session id, and whether it finished.
 function parseLine(line) {
   let event;
@@ -79,6 +82,7 @@ function parseLine(line) {
     if (block.type === "tool_use") out.status = statusFor(block.name);
   }
   if (event.type === "assistant") {
+    if (event.error === "authentication_failed") out.error = SIGNED_OUT;
     const tool = ((event.message && event.message.content) || []).find((b) => b.type === "tool_use");
     if (tool) out.status = statusFor(tool.name, tool.input);
   }
@@ -140,7 +144,7 @@ function ask({ agent, args, input, cwd, onText, onStatus }) {
       for (const line of lines) {
         const parsed = parseLine(line);
         if (parsed.session) session = parsed.session;
-        if (parsed.error) failure = parsed.error;
+        if (parsed.error && !failure) failure = parsed.error;   // the first reason: the result that follows only repeats it
         if (parsed.text || parsed.turn) onText(reply.add(parsed));
         if (parsed.status) onStatus(parsed.status);
         else if (parsed.text) onStatus("Writing the answer");
@@ -183,4 +187,4 @@ const COST_RULES = [
   "If the facts don't hold something, say so and stop. Never invent a number, a reason, a tag, a team or a cloud.",
 ].join(" ");
 
-module.exports = { BLOCK_RULES, COST_RULES, READ_ONLY, REPORT_RULES, agentArgs, ask, collector, parseLine, quoteForCmd, shellPath, spawnAgent, statusFor };
+module.exports = { BLOCK_RULES, COST_RULES, READ_ONLY, REPORT_RULES, SIGNED_OUT, agentArgs, ask, collector, parseLine, quoteForCmd, shellPath, spawnAgent, statusFor };

@@ -18,6 +18,25 @@ test("a failed run reports its reason", () => {
   assert.strictEqual(chat.parseLine(line({ type: "result", is_error: true, result: "Not logged in" })).error, "Not logged in");
 });
 
+// What Claude Code 2.1 prints when it isn't signed in (read 12-21 from a run with an empty config folder), then it exits 1.
+const SIGNED_OUT_RUN = [
+  { type: "system", subtype: "init", session_id: "s1" },
+  { type: "assistant", error: "authentication_failed", session_id: "s1",
+    message: { content: [{ type: "text", text: "Not logged in · Please run /login" }] } },
+  { type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login", session_id: "s1" },
+];
+
+test("signed out, chat says how to sign in instead of asking for /login", async () => {
+  assert.strictEqual(chat.parseLine(line(SIGNED_OUT_RUN[1])).error, chat.SIGNED_OUT);
+  const agent = process.execPath;   // node, standing in for Claude Code
+  const script = `process.stdout.write(${JSON.stringify(SIGNED_OUT_RUN.map(line).join("\n") + "\n")}); process.exit(1);`;
+  await assert.rejects(
+    chat.ask({ agent, args: ["-e", script], input: "Why?", cwd: process.cwd(), onText: () => {}, onStatus: () => {} }),
+    (error) => error.message === chat.SIGNED_OUT,
+  );
+  assert.doesNotMatch(chat.SIGNED_OUT, /\/login/);
+});
+
 test("status names what the agent is doing, in plain words", () => {
   const read = (file_path) => chat.parseLine(line({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path } }] } })).status;
   assert.strictEqual(read("/h/.dif/facts/brief.md"), "Reading the bill");
