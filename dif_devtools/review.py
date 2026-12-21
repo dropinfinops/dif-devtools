@@ -5,10 +5,11 @@ The page follows a decision's flow. To decide comes first: what moved with nothi
 cost over its estimate, a record to confirm. Each has one button, Decide or Change, and the biggest change comes first.
 Then what's decided, newest first. What the bill can't count and how it's counted are folded away at the end.
 
-A card's face holds only what its one action needs: what was decided, what could have been against what is, what that's
-worth a month, and when and where. Nothing is said twice. Everything else is one click in, the decision first (why, who,
-the record and its commit) and then the figures (expected, before, now, so far, the bill lines, a year of cost), so someone
-with no part in it can check them. Nothing here holds a local path.
+A card's face holds only what its one action needs: what was decided, one picture, what that's worth a month, and when and
+where. The picture is what could have been against what is when there's something to set against it, else a year of the
+block's cost, and nothing at no charge. Nothing is said twice. Everything else is one click in: why, who made the call and
+where the record is kept, where each figure comes from, the bill lines, and the year when the bars are the face, so someone with no
+part in it can check them. Nothing here holds a local path.
 
 It's its own page, beside `page` (page.py), which Your Cloud Spend, Report Builder and Core read and which doesn't change
 here. Cards keep the rows' ids, so the editor finds each card's block in the same `targets`.
@@ -26,7 +27,7 @@ from . import display
 from . import decisions as dec
 from .page import MATERIAL_30D, MONTHS, Fmt, _bills, _lost, _rel, _t, _where, day, flags, held, no_decision, slug
 
-SCHEMA = 4
+SCHEMA = 5
 SPARK_MONTHS = 12
 BILL_LINES = 3
 COULD, IS = "Could have been", "What is"
@@ -116,6 +117,12 @@ def so_far(r: Dict[str, Any], block: Optional[Dict[str, Any]], as_of: date) -> O
     cap = other - max(r.get("expected_monthly") or 0.0, 0.0) if r.get("stopped") else None
     total = sum(min(other - (months.get(k) or 0.0), cap) if cap is not None else other - (months.get(k) or 0.0) for k in keys)
     return round(total, 2), len(keys), keys[0]
+
+
+def _faced(year: Optional[Dict[str, Any]], face: bool) -> Optional[Dict[str, Any]]:
+    """One picture on each face: the two bars when there's something to set against what is, else a year of the block's
+    cost. At no charge there's none (spark gives nothing), and a card the bill can't count keeps its year inside."""
+    return dict(year, face=True) if year and face else year
 
 
 def _foot(when: str, category: Optional[str], where: str, open_: bool) -> Dict[str, Any]:
@@ -224,48 +231,78 @@ def _record_name(r: Dict[str, Any]) -> str:
         return os.path.basename(r.get("path") or "")
 
 
-def _record(r: Dict[str, Any]) -> Parts:
-    """The record file, by its place in the repo, and the commit that holds it."""
+def _who_kept(r: Dict[str, Any]) -> Parts:
+    """Who made the call and where it's kept: the commit's author, the record file by its place in the repo, and the commit
+    that holds it. The day it was decided is in the foot, so it isn't said again here."""
+    who = _who(r)
+    parts = [_t(who["name"])]
+    if who["recorded"] and who["recorded"] != who["name"]:
+        parts.append(_t(f" (recorded as {who['recorded']})", muted=True))
+    if not r.get("path"):
+        return parts
+    parts += [_t(" · "), _t(_record_name(r), cls="loc")]
     commit = r.get("commit")
-    parts = [_t(_record_name(r), cls="loc")]
     if not commit:
         parts.append(_t(" · not committed yet", cls="chk"))
     elif commit.get("changed"):
-        parts.append(_t(f" · changed since commit {commit['sha']}, {day(commit['day'])}", cls="chk"))
+        parts.append(_t(f" · changed since commit {commit['sha']}", cls="chk"))
     else:
-        parts.append(_t(f" · commit {commit['sha']}, {day(commit['day'])}" + (", signed" if commit.get("signed") else ""), muted=True))
+        parts.append(_t(f" · commit {commit['sha']}" + (", signed" if commit.get("signed") else ""), muted=True))
     return parts
 
 
-def evidence(r: Dict[str, Any], block: Optional[Dict[str, Any]], window: Dict[str, Any], f: Fmt, sofar: Optional[Tuple[float, int, str]]) -> List[Dict[str, Any]]:
-    """Everything the face stands on, one line each: the decision first (why, who, the record), then the figures."""
-    fields = []
-    actual, other, est, base = r.get("actual_monthly"), r.get("instead_monthly"), bool(r.get("instead_est")), r.get("baseline_monthly")
-    if r.get("why"):
-        fields.append({"k": "Why", "v": [_t(r["why"])]})
-    who = _who(r)
-    decided = [_t(f"{who['name']}, {day(r.get('date'))}")]
-    if who["recorded"] and who["recorded"] != who["name"]:
-        decided.append(_t(f" · recorded as {who['recorded']}", muted=True))
-    fields.append({"k": "Decided", "v": decided})
-    if r.get("path"):
-        fields.append({"k": "Record", "v": _record(r)})
-    if r.get("instead"):
-        value = other if other is not None else r.get("rejected_monthly")
-        parts = [_t(f"{r['instead']} · ")] + ([f.maybe(value, est)] if value is not None else [])
-        if est and r.get("instead_source"):
-            parts.append(_t(" · " + r["instead_source"], muted=True))
-        fields.append({"k": "Instead of", "v": parts})
-    if r.get("expected_monthly") is not None:
-        fields.append({"k": "Expected", "v": [_t(f"{f.m(r['expected_monthly'])} a month"), _t(" · at the decision", muted=True)]})
-    if base is not None and r.get("kind") in ("saved", "accepted"):
-        fields.append({"k": "Before", "v": [_t(f"{f.m(base)} a month"), _t(f" · the bill before, {day(r.get('date'))}", muted=True)]})
-    if actual is not None and r.get("now_from"):
-        rate = ", at a month's rate" if (r.get("now_days") or 0) < 30 else ""
-        fields.append({"k": "Now", "v": [_t(f"{f.m(actual)} a month"), _t(f" · {span(r['now_from'], r.get('now_to'))}{rate}", muted=True)]})
+def _could_from(r: Dict[str, Any]) -> Parts:
+    """Where the Could have been bar comes from, in the order decisions.instead_now picks it: the option not taken at today's
+    usage and a dated list price, the option as recorded, or the bill before the decision."""
+    what = r.get("instead") or "the option not taken"
+    if r.get("instead_ratio") is not None and r.get("actual_monthly") is not None:
+        return [_t(f"Could have been: {what} at today's usage"), _t(f", {r['instead_source']}" if r.get("instead_source") else "", muted=True)]
+    if r.get("rejected_monthly") is not None:
+        source = str(r.get("instead_source") or "")
+        if source.startswith("Bill"):
+            return [_t(f"Could have been: {what}"), _t(", the bill before the decision", muted=True)]
+        return [_t(f"Could have been: {what}"), _t(f", {source}" if source else ", as recorded", muted=True)]
+    return [_t("Could have been: the bill before the decision")]
+
+
+def _is_from(r: Dict[str, Any]) -> Parts:
+    rate = ", at a month's rate" if (r.get("now_days") or 0) < 30 else ""
+    return [_t("What is: the bill"), _t(f", {span(r['now_from'], r.get('now_to'))}{rate}", muted=True)]
+
+
+def figures(r: Dict[str, Any], f: Fmt, has_bars: bool, sofar: Optional[Tuple[float, int, str]]) -> List[Parts]:
+    """Where the face's figures come from, one line each, without saying them again: the basis of each bar, or of the one
+    figure on a card with nothing to compare. Then only figures the face doesn't hold: Expected when the card is under To
+    decide because of it, the bill before for a block that's gone or stopped billing, and So far. Nothing at no charge."""
+    rows: List[Parts] = []
+    actual, base, expected = r.get("actual_monthly"), r.get("baseline_monthly"), r.get("expected_monthly")
+    if has_bars:
+        rows += [_could_from(r), _is_from(r)]
+    elif r.get("stopped") or _lost(r) or r.get("status") == dec.NOT_BILLED:
+        if base is not None and base > 0.004:
+            rows.append([_t(f"Before: {f.m(base)} a month"), _t(", the bill before the decision", muted=True)])
+        if r.get("stopped") and "counts only" in (r.get("status") or "") and expected is not None:
+            rows.append([_t(f"Expected: {f.m(expected)} a month"), _t(", at the decision", muted=True)])
+    elif actual is not None and actual > 1e-9 and r.get("now_from"):
+        rows.append(_is_from(r))
+    if r.get("status") in ("Spend came back", "Over the estimate") and expected is not None:
+        rows.append([_t(f"Expected: {f.m(expected)} a month"), _t(", at the decision", muted=True)])
     if sofar:
         start = f"{MONTHS[int(sofar[2][5:7]) - 1]} {sofar[2][:4]}"
-        fields.append({"k": "So far", "v": [_t(f.m(sofar[0])), _t(f" · {plural(sofar[1], 'whole month')} since, from {start}", muted=True)]})
+        rows.append([_t(f"So far: {f.m(sofar[0])}"), _t(f" · {plural(sofar[1], 'whole month')} since, from {start}", muted=True)])
+    return rows
+
+
+def evidence(r: Dict[str, Any], block: Optional[Dict[str, Any]], window: Dict[str, Any], f: Fmt, sofar: Optional[Tuple[float, int, str]],
+             has_bars: bool = False) -> List[Dict[str, Any]]:
+    """What the face stands on, each said once: why, who made the call and where it's kept, where the figures come from, the bill lines."""
+    fields = []
+    if r.get("why"):
+        fields.append({"k": "Why", "v": [_t(r["why"])]})
+    fields.append({"k": "Who", "v": _who_kept(r)})
+    rows = figures(r, f, has_bars, sofar)
+    if rows:
+        fields.append({"k": "Figures", "rows": rows})
     lines = bill_lines(block, f)
     if lines:
         fields.append({"k": "Bill lines", "list": lines, "note": span(window.get("from"), window.get("to"))})
@@ -331,10 +368,12 @@ def card(r: Dict[str, Any], f: Fmt, block: Optional[Dict[str, Any]], window: Dic
     who = _who(r)
     service = r.get("service") or (block or {}).get("service") or ""
     category = (block or {}).get("service_category") or ""
-    out = {"id": rid, "date": r.get("date"), "title": title, "bars": bars(r, f), "result": line, "tone": tone,
+    compact = bool(uncounted and not why)
+    two = bars(r, f)
+    out = {"id": rid, "date": r.get("date"), "title": title, "bars": two, "result": line, "tone": tone,
            "foot": _foot(day(r.get("date")), category, where, bool(r.get("key")) and not lost),
-           "inside": inside, "fields": evidence(r, block, window, f, sofar),
-           "spark": spark((block or {}).get("months") or {}, as_of, f, r.get("date")), "compact": bool(uncounted and not why),
+           "inside": inside, "fields": evidence(r, block, window, f, sofar, has_bars=two is not None),
+           "spark": _faced(spark((block or {}).get("months") or {}, as_of, f, r.get("date")), two is None and not compact), "compact": compact,
            "search": " ".join([title, who["name"], r.get("who") or "", where, r.get("block") or "", r.get("why") or "", r.get("kind") or "",
                                text(line), r.get("stack") or "", service, category, why or ""]).lower()}
     if why:
@@ -368,11 +407,12 @@ def move_card(b: Dict[str, Any], m: Dict[str, Any], roots: Dict[str, str], f: Fm
     now, before, since = m["now"], m["before"], m.get("since")
     where = _where(_place(b, roots), b.get("line"))
     labels = (f"Before {day(since)}", "Now") if since else ("30 days before", "Last 30 days")
+    two = _move_bars(now, before, f, labels)
     out = {"id": "m-" + slug(f"{b.get('stack')}-{b.get('address')}"), "none": True, "reason": "Moved with no decision", "stake": abs(now - before),
-           "title": b.get("name") or b.get("address"), "bars": _move_bars(now, before, f, labels), "tone": "due",
+           "title": b.get("name") or b.get("address"), "bars": two, "tone": "due",
            "result": [_t(f"{'Up' if now > before else 'Down'} {f.m(abs(now - before))} a month")],
            "foot": _foot(day(since) if since else "", b.get("service_category"), where, bool(b.get("file"))), "fields": [],
-           "spark": spark(b.get("months") or {}, as_of, f),
+           "spark": _faced(spark(b.get("months") or {}, as_of, f), two is None),
            "action": {"act": "decide", "label": "Decide"}, "inside": [{"act": "why", "label": "Why?"}],
            "search": " ".join([b.get("name") or "", b.get("address") or "", where, b.get("stack") or "", b.get("service") or "",
                                b.get("service_category") or "", "moved no decision"]).lower()}
@@ -382,11 +422,12 @@ def move_card(b: Dict[str, Any], m: Dict[str, Any], roots: Dict[str, str], f: Fm
 def event_card(stack: str, last: str, members: List[Dict[str, Any]], f: Fmt, as_of: date) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     before = sum(b.get("prior_30d") or 0.0 for b in members)
     addresses = [b.get("address") for b in sorted(members, key=lambda b: -(b.get("prior_30d") or 0))]
+    two = _move_bars(0.0, before, f)
     out = {"id": "e-" + slug(f"{stack}-{last}"), "none": True, "reason": "Stopped billing with no decision", "stake": before,
-           "title": f"{stack} stopped billing", "bars": _move_bars(0.0, before, f), "tone": "due",
+           "title": f"{stack} stopped billing", "bars": two, "tone": "due",
            "result": [_t(f"{plural(len(members), 'block')} on {day(last)} · {f.m(before)} the 30 days before")],
            "foot": {"when": "", "where": plural(len(members), "block"), "open": False}, "fields": [{"k": "Blocks", "list": addresses}],
-           "spark": spark(_sum_months(members), as_of, f), "action": {"act": "why", "label": "Why?"}, "inside": [],
+           "spark": _faced(spark(_sum_months(members), as_of, f), two is None), "action": {"act": "why", "label": "Why?"}, "inside": [],
            "search": " ".join([stack, "stopped billing", "no decision"] + [a or "" for a in addresses] + [b.get("service") or "" for b in members]).lower()}
     return out, {}
 

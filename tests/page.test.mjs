@@ -25,16 +25,16 @@ sys.path.insert(0, '.')
 from dif_devtools import config, decisions, report
 repo = os.path.join(home, 'repo')
 os.makedirs(repo)
-open(os.path.join(repo, 'main.tf'), 'w').write(''.join('resource "aws_db_instance" "%s" {\\n}\\n' % n for n in 'abcdefg'))
+open(os.path.join(repo, 'main.tf'), 'w').write(''.join('resource "aws_db_instance" "%s" {\\n}\\n' % n for n in 'abcdefgh'))
 config.write_json({'stacks': [{'name': 'Platform', 'root': repo}]}, 'config.json')
 config.write_json({'as_of': '2026-10-31', 'source': {'currency': 'USD', 'providers': ['AWS']}}, 'facts.json')
 days = {'2026-10-%02d' % d: 1.0 for d in range(18, 32)}
 def block(name, now=30.0, before=30.0, **extra):
     return dict({'address': 'aws_db_instance.' + name, 'stack': 'Platform', 'key': os.path.join(repo, 'main.tf') + '::aws_db_instance::' + name,
-                 'file': os.path.join(repo, 'main.tf'), 'line': 1 + 'abcdefg'.index(name) * 2, 'name': name, 'type': 'aws_db_instance', 'status': 'billed',
+                 'file': os.path.join(repo, 'main.tf'), 'line': 1 + 'abcdefgh'.index(name) * 2, 'name': name, 'type': 'aws_db_instance', 'status': 'billed',
                  'effective_30d': now, 'prior_30d': before, 'days': days, 'lines': [],
                  'months': {'2026-%02d' % m: now for m in range(1, 11)}}, **extra)
-config.write_json({'window': {'from': '2026-10-02', 'to': '2026-10-31'}, 'blocks': [block(n) for n in 'abcd'] + [
+config.write_json({'window': {'from': '2026-10-02', 'to': '2026-10-31'}, 'blocks': [block(n) for n in 'abcdh'] + [
     block('e', now=412.0, before=316.0), block('f', now=0.1, before=0.6, last_day='2026-10-09'), block('g', now=0.1, before=0.5, last_day='2026-10-09')]}, 'blocks.json')
 folder = os.path.join(repo, 'decisions')
 base = {'who': 'Sam', 'team': 'core', 'file': 'main.tf', 'date': '2026-09-01'}
@@ -47,6 +47,7 @@ decisions.write(folder, dict(base, kind='accepted', what='Production database to
 decisions.write(folder, dict(base, kind='avoided', what='Run batch jobs on Spot', block='aws_db_instance.d', baseline_monthly=30.0,
                              expected_monthly=30.0, rejected_monthly=95.0), 'Jobs retry.')
 decisions.write(folder, dict(base, kind='saved', what='Drop the old queue', block='aws_sqs_queue.old', baseline_monthly=5.0, expected_monthly=0.0), 'Nothing reads it.')
+decisions.write(folder, dict(base, kind='accepted', what='Keep the read replica', block='aws_db_instance.h', baseline_monthly=30.0, expected_monthly=30.0), 'Reports read from it.')
 sys.stdout.write(report.render(decisions.check()))
 `;
 const report = process.argv[2] ? readFileSync(resolve(process.argv[2]), 'utf8')
@@ -120,13 +121,13 @@ await run(`window.postMessage({ type: 'report', html: ${JSON.stringify(report)} 
 await sleep(1500);
 
 const drawn = await run(`return (window.sent || []).find((m) => m.type === 'rendered') || null;`);
-check('the page drew inside the panel, with its own script', drawn && drawn.rows === 7 && drawn.actions > 0, JSON.stringify(drawn));
+check('the page drew inside the panel, with its own script', drawn && drawn.rows === 8 && drawn.actions > 0, JSON.stringify(drawn));
 check('the panel marks it as in the editor, so the card buttons show', await run(`return d.documentElement.classList.contains('in-editor') && getComputedStyle(d.querySelector('.cd-foot .btn')).display !== 'none';`));
 check('in the editor the file is a link to the block; on paper it is plain text', await run(`const ft = d.querySelector('#d-platform-aws-db-instance-a .cd-foot');
   return getComputedStyle(ft.querySelector('.go')).display !== 'none' && getComputedStyle(ft.querySelector('.plain')).display === 'none';`));
 const lede = await run(`return d.querySelector('.lede').textContent;`);
 check('one sentence: decisions first, then what they are worth, never a total', lede
-  === '3 to decide. 5 decided: $10.00 a month saved, ~$125.00 avoided, $15.00 on purpose.', JSON.stringify(lede));
+  === '3 to decide. 6 decided: $10.00 a month saved, ~$125.00 avoided, $15.00 on purpose.', JSON.stringify(lede));
 check('the date is said once, in the top bar', await run(`return !d.querySelector('.hd > .eyebrow');`));
 check('no squares of figures', await run(`return !d.querySelector('.af, .ans');`));
 check('To decide comes first, biggest change first, nothing open, one button on its face', await run(`const r = d.querySelector('#s-look .dcard');
@@ -147,13 +148,21 @@ check('the PDF button is on the page', await run(`return !!d.querySelector('.hd 
 // A card opens to its evidence, with a year of the block's cost.
 await click('#d-platform-aws-db-instance-a summary');
 check('a card opens to its evidence, the decision first', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a'); const k = [...c.querySelectorAll('.rf .eyebrow')].map((e) => e.textContent);
-  return c.querySelector('details').open && k[0] === 'Why' && k.includes('Now');`));
+  return c.querySelector('details').open && k.join() === 'Why,Who,Figures,A year';`));
+check('the day it was decided is said once, in the foot', await run(`const c = d.querySelector('#d-platform-aws-db-instance-a');
+  return [...c.querySelectorAll('.rf')].every((f) => !f.innerText.includes('Sep 1')) && c.querySelector('.cd-foot').innerText.includes('Sep 1');`));
+const basis = await run(`return [...d.querySelectorAll('#d-platform-aws-db-instance-a .rf .basis')].map((e) => e.innerText + ' [' + getComputedStyle(e).fontWeight + ' ' + getComputedStyle(e).display + ']').join(' | ');`);
+check('where each figure comes from reads as plain text, one line each', basis === "Could have been: gp2, the setting it replaced, the bill before the decision [400 block] | What is: the bill, Oct 18–31, at a month's rate [400 block] | So far: $10.00 · 1 whole month since, from Oct 2026 [400 block]", basis);
+check('a card with bars has no year on its face', await run(`return !d.querySelector('#d-platform-aws-db-instance-a summary .yr');`));
+const yearFace = await run(`const c = d.querySelector('#d-platform-aws-db-instance-h');
+  return !c.querySelector('summary .bars') && c.querySelector('summary .res-yr .res').textContent + ' ' + c.querySelectorAll('summary .yr svg circle').length;`);
+check('with nothing to compare, a year of its cost is the face, beside what it is worth', yearFace === '$30.00 a month, as chosen 2', JSON.stringify(yearFace));
 check('the evidence shows a year of its cost, the decision marked', await run(`const s = d.querySelector('#d-platform-aws-db-instance-a .spk svg'); return !!s && s.querySelectorAll('circle').length === 2;`));
 
 // The filter keeps the cards that hold every word typed.
 await run(`const i = d.querySelector('.flt input'); i.value = 'haiku'; i.dispatchEvent(new Event('input')); return 1;`);
 check('the filter keeps only the cards that match', await run(`return [...d.querySelectorAll('.dcard')].filter((c) => !c.hidden).map((c) => c.id).join(',') + ' ' + d.querySelector('.fc').textContent;`)
-  === 'd-platform-aws-db-instance-b 1 of 7');
+  === 'd-platform-aws-db-instance-b 1 of 8');
 check('a section with nothing left is hidden', await run(`return d.querySelector('#s-look').hidden && !d.querySelector('#s-log').hidden;`));
 await run(`const i = d.querySelector('.flt input'); i.value = 'queue'; i.dispatchEvent(new Event('input')); return 1;`);
 check('a match in a folded section opens the fold', await run(`const fd = d.querySelector('#s-quiet details.fold'); return fd.open && !fd.querySelector('.dcard').hidden;`));

@@ -256,7 +256,7 @@ class Counting(Home):
         result = decisions.check()
         self.assertTrue(result["records"][0]["commit"]["changed"])
         fields = {x["k"]: "".join(p["t"] for p in x["v"]) for x in result["review"]["sections"][0]["rows"][0]["fields"] if "v" in x}
-        self.assertIn("changed since commit", fields["Record"], "the card's evidence says so")
+        self.assertIn("changed since commit", fields["Who"], "the card's evidence says so")
 
 
 class Review(Home):
@@ -268,6 +268,10 @@ class Review(Home):
 
     def sec(self, review_, sid):
         return next((s for s in review_["sections"] if s["id"] == sid), None)
+
+    def fields(self, c):
+        """A card's inside, by its labels: a list for bill lines, one line each for the figures, else the text."""
+        return {x["k"]: x["list"] if "list" in x else [self.text(p) for p in x["rows"]] if "rows" in x else self.text(x["v"]) for x in c["fields"]}
 
     def git(self, *args):
         return subprocess.run(["git", "-C", self.repo, "-c", "user.name=Sam Lee", "-c", "user.email=s@example.com", "-c", "commit.gpgsign=false", *args],
@@ -298,13 +302,28 @@ class Review(Home):
         self.assertEqual([(r["k"], r["t"], r.get("note")) for r in c["bars"]["rows"]], [("Could have been", "$100.00", None), ("What is", "$4.29", None)])
         self.assertEqual(self.text(c["result"]), "Saved $95.71 a month")
         self.assertEqual((c.get("action"), [a["act"] for a in c["inside"]]), (None, ["change", "copy"]), "nothing to do: no button on its face")
-        fields = {x["k"]: x.get("list") or self.text(x["v"]) for x in c["fields"]}
-        self.assertEqual(list(fields)[:3], ["Why", "Decided", "Record"], "the decision first, then the figures")
+        fields = self.fields(c)
+        self.assertEqual(list(fields), ["Why", "Who", "Figures", "Bill lines"], "the decision first, then the figures, each said once")
         self.assertEqual(fields["Why"], "Needed for launch.")
-        self.assertEqual(fields["So far"], "$96.00 · 1 whole month since, from Oct 2026")
+        self.assertEqual(fields["Who"], "Sam · decisions/aws_db_instance-db.md · not committed yet")
+        self.assertEqual(fields["Figures"], ["Could have been: gp2, the setting it replaced, the bill before the decision",
+                                             "What is: the bill, Oct 20 – Nov 2, at a month's rate",
+                                             "So far: $96.00 · 1 whole month since, from Oct 2026"],
+                         "where each bar comes from, not its figure again; no Expected when nothing is off it")
         self.assertEqual(fields["Bill lines"], ["USE1-InstanceUsage:db.t3.medium · 720 u × $0.03889 = $28.00"])
-        self.assertEqual(fields["Record"], "decisions/aws_db_instance-db.md · not committed yet")
-        self.assertEqual((len(c["spark"]["v"]), c["spark"]["mark"]), (12, 9.0))
+        self.assertNotIn("Sep 1", json.dumps(c["fields"]), "the day it was decided is said once, in the foot")
+        self.assertEqual((len(c["spark"]["v"]), c["spark"]["mark"], c["spark"].get("face")), (12, 9.0, None), "the bars are its face, the year inside")
+
+    def test_a_card_with_nothing_to_compare_shows_its_year_on_its_face(self):
+        self.keep(kind="accepted", what="Keep the replica", date="2026-09-01", baseline_monthly=30.0, expected_monthly=30.0)
+        self.blocks(db_block(now=30.0, before=30.0, days={f"2026-10-{d:02d}": 1.0 for d in range(18, 32)},
+                             months={"2026-08": 30.0, "2026-09": 30.0, "2026-10": 31.0}))
+        self.facts(as_of="2026-10-31")
+        c = self.sec(self.page(), "s-log")["rows"][0]
+        self.assertEqual((c["bars"], self.text(c["result"])), (None, "$30.00 a month, as chosen"))
+        self.assertTrue(c["spark"]["face"], "nothing to set against what is, so a year of its cost is the face's picture")
+        self.assertEqual(self.fields(c), {"Why": "Needed for launch.", "Who": "Sam · decisions/aws_db_instance-db.md · not committed yet",
+                                          "Figures": ["What is: the bill, Oct 18–31, at a month's rate"]})
 
     def test_so_far_waits_for_a_whole_month(self):
         self.keep(kind="saved", what="Resize", date="2026-09-20", baseline_monthly=100.0, expected_monthly=40.0)
@@ -323,9 +342,7 @@ class Review(Home):
         self.git("commit", "-qm", "decide")
         result = decisions.check()
         c = self.sec(result["review"], "s-log")["rows"][0]
-        fields = {x["k"]: self.text(x["v"]) for x in c["fields"] if "v" in x}
-        self.assertEqual(fields["Decided"], "Sam Lee, Oct 1 · recorded as Sam")
-        self.assertRegex(fields["Record"], r"^decisions/aws_db_instance-db\.md · commit [0-9a-f]{7,}, [A-Z][a-z]{2} \d{1,2}$")
+        self.assertRegex(self.fields(c)["Who"], r"^Sam Lee \(recorded as Sam\) · decisions/aws_db_instance-db\.md · commit [0-9a-f]{7,}$")
         self.assertRegex(c["credit"], r"^Resize \(main\.tf:1, commit [0-9a-f]{7,}, Oct 1, 2026\)\. Saved \$70\.00 a month on the AWS bill\. Decided by Sam Lee\.$")
         self.assertEqual(result["targets"][c["id"]]["credit"], c["credit"], "the editor copies the line from its own decisions.json")
         self.assertEqual([(a["act"], a["label"]) for a in c["inside"]][-1], ("copy", "Copy for review"))
@@ -347,6 +364,7 @@ class Review(Home):
         self.assertEqual((moved["foot"], moved["fields"]), ({"when": "", "service": "Networking", "where": "main.tf:1", "open": True}, []))
         self.assertIn("networking", moved["search"])
         self.assertEqual((back["action"]["act"], self.text(back["result"])), ("change", "Came back: $90.00 a month, $40.00 expected"))
+        self.assertIn("Expected: $40.00 a month, at the decision", self.fields(back)["Figures"], "what it's off is the reason it's here")
         self.assertEqual((self.sec(review_, "s-log")["title"], self.sec(review_, "s-log")["rows"]), ("Decided", []))
         self.assertEqual(self.text(review_["head"]["say"]), "2 to decide. 1 decided: $10.00 a month saved.")
 
@@ -392,16 +410,19 @@ class Review(Home):
         review_ = self.page()
         c = self.sec(review_, "s-log")["rows"][0]
         self.assertEqual((self.text(c["result"]), c["bars"]), ("No charge, as chosen", None))
-        fields = {x["k"]: x.get("list") for x in c["fields"]}
+        fields = self.fields(c)
         self.assertEqual(fields["Bill lines"], ["CA-Requests-Tier2-HTTPS · 3,005 Requests · no charge", "EU-DataTransfer-Out-Bytes · 0.04361 GB · no charge"])
+        self.assertNotIn("Figures", fields, "No charge says it all, and the bill lines prove it")
+        self.assertIsNone(c["spark"], "a year at no charge is a flat line: nothing to draw")
         self.assertIsNone(self.sec(review_, "s-quiet"))
 
     def test_the_days_since_a_recent_decision_are_named_as_such(self):
         self.keep(kind="saved", what="Resize", date="2026-09-20", baseline_monthly=100.0, expected_monthly=40.0)
         self.blocks(db_block(days={"2026-10-02": 1.0, "2026-10-03": 1.0}))
         self.facts()
-        fields = {x["k"]: self.text(x.get("v")) for x in self.sec(self.page(), "s-log")["rows"][0]["fields"]}
-        self.assertEqual(fields["Now"], "$4.62 a month · Sep 21 – Oct 3, at a month's rate")
+        c = self.sec(self.page(), "s-log")["rows"][0]
+        self.assertEqual(self.fields(c)["Figures"], ["Could have been: the bill before the decision", "What is: the bill, Sep 21 – Oct 3, at a month's rate"])
+        self.assertEqual([r["t"] for r in c["bars"]["rows"]], ["$100.00", "$4.62"])
         self.assertEqual((review.span("2026-11-08", "2026-11-21"), review.span("2026-10-23", "2026-11-21")), ("Nov 8–21", "Oct 23 – Nov 21"))
 
     def test_a_unit_price_keeps_four_significant_digits(self):
@@ -427,11 +448,11 @@ class Review(Home):
         self.blocks(db_block())
         self.facts()
         data = decisions.check()
-        self.assertEqual((data["page"]["schema"], data["review"]["schema"]), (1, 4))
+        self.assertEqual((data["page"]["schema"], data["review"]["schema"]), (1, 5))
         self.assertEqual([s["id"] for s in data["page"]["sections"]], ["s-dec", "s-acc"], "Report Builder's page is as it was")
         html = report.render(data)
         self.assertIn('"head":{"title":"Decision Tracking"', html)
-        self.assertIn('<meta name="dif-layout" content="review-4">', html)
+        self.assertIn('<meta name="dif-layout" content="review-5">', html)
         self.assertNotIn("Data through", html)
         self.assertIn('<div class="dif-layout solo">', html)
 
@@ -443,7 +464,7 @@ class Review(Home):
         report.build()
         self.assertTrue(report.is_current())
         with open(config.path("report.html")) as fh:
-            old = fh.read().replace('content="review-4"', 'content="review-3"')
+            old = fh.read().replace('content="review-5"', 'content="review-4"')
         with open(config.path("report.html"), "w") as fh:
             fh.write(old)
         self.assertFalse(report.is_current())

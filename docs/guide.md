@@ -43,10 +43,11 @@ is Your Cloud Spend, from [Report Builder](../../dif-report-builder)). It follow
 many are to decide and decided, and what the decided ones are worth. **To decide** comes first, the biggest change first:
 a cost that moved with nothing on record, a saving that came back, a cost over its estimate, a record to confirm. A move
 is last week's typical day against the four weeks before it, so a one-day spike never shows; it waits for a decision until
-the cost goes back, for up to four weeks. Each has one button, **Decide** or **Change**. Then **Decided**, newest first. A card's face holds what was decided, **what could
-have been** against **what is**, what that's worth a month, and when and where (in the editor the file opens the block).
-Open a card for the rest, the decision first (why, who made the call, the record and its commit) and then the figures
-(expected, before, now, so far, the bill lines, a year of the block's cost). Inside a decided card: **Change**, and **Copy
+the cost goes back, for up to four weeks. Each has one button, **Decide** or **Change**. Then **Decided**, newest first. A card's face holds what was decided, one picture, what that's worth a month, and when and
+where (in the editor the file opens the block). The picture is **what could have been** against **what is** when there's
+something to set against it, else a year of the block's cost; at no charge there's none.
+Open a card for the rest, each said once: why, who made the call and the record's commit, where each figure comes from,
+the bill lines, and the year when the bars are the face. Inside a decided card: **Change**, and **Copy
 for review**, one line to paste into a self-review, a PR or a wins channel. What the bill can't count (a block gone from
 the code, or one the bills never held) and how it's counted are folded away at the end. Type in the filter to find a
 service, a file, a person or a word from a reason. It's current whenever you look, because Update and every recorded decision redraw it. It's a single HTML file

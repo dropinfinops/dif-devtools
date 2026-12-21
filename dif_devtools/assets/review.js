@@ -4,7 +4,8 @@
    and a foot with when and where, and at most one button. The face holds no button or link, since it's the click that opens
    the card. A printed page opens every card. The person's words go in as text, never as HTML.
    A card: { id, title, bars{rows[{k,v,t,est,side}],gap}, result[], tone, note[], foot{when,service,where,open}, action{act,label},
-   inside[{act,label}], fields[], spark, compact, none, open, search }. */
+   inside[{act,label}], fields[{k, v[] | list[] | rows[[]], note}], spark{v,mark,part,aria,face}, compact, none, open, search }.
+   One picture on a face: the bars, or a year of cost beside what it's worth (spark.face), never both. */
 (function () {
   'use strict';
   var NS = 'http://www.w3.org/2000/svg', LINE = '#3D5A80', INK = '#2D3142';
@@ -97,7 +98,13 @@
     tr.appendChild(H('span', 'chev'));
     s.appendChild(tr);
     if (c.bars && !c.compact) s.appendChild(bars(c.bars));
-    if (c.result && c.result.length) s.appendChild(parts(H('span', 'res ' + (c.tone || 'quiet')), c.result));
+    var face = c.spark && c.spark.face, res = c.result && c.result.length ? parts(H('span', 'res ' + (c.tone || 'quiet')), c.result) : null;
+    if (face) {
+      var row = H('span', 'res-yr');
+      if (res) row.appendChild(res);
+      row.appendChild(spark(H('span', 'yr'), c.spark));
+      s.appendChild(row);
+    } else if (res) s.appendChild(res);
     if (c.note && c.note.length) s.appendChild(parts(H('span', 'res attn'), c.note));
     d.appendChild(s);
     var b = H('div', 'db'), rec = H('div', 'rec');
@@ -105,12 +112,13 @@
       var f = H('div', 'rf'), v = H('span');
       f.appendChild(H('span', 'eyebrow', x.k));
       if (x.list) x.list.forEach(function (t, i) { if (i) v.appendChild(H('br')); v.appendChild(H('span', 'loc', t)); });
+      else if (x.rows) x.rows.forEach(function (p) { v.appendChild(parts(H('span', 'basis'), p)); });
       else parts(v, x.v);
       if (x.note) v.appendChild(H('span', 'rn', x.note));
       f.appendChild(v);
       rec.appendChild(f);
     });
-    if (c.spark) {
+    if (c.spark && !face) {
       var f = H('div', 'rf'), v = H('span', 'spk');
       f.appendChild(H('span', 'eyebrow', 'A year'));
       spark(v, c.spark);

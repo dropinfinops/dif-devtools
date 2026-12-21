@@ -56,6 +56,10 @@
 .dif-rv .res.attn{color:var(--amber-ink)}
 .dif-rv .res.due{color:var(--coral-ink)}
 .dif-rv .res.quiet{color:var(--text-2)}
+/* a year of cost beside what it's worth, when there's nothing to set against what is */
+.dif-rv .res-yr{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.dif-rv .res-yr .yr{flex-shrink:0;display:flex}
+.dif-rv .res-yr .yr svg{display:block}
 /* the foot */
 .dif-rv .cd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:20px;padding:10px 18px 12px;border-top:1px solid var(--grid)}
 .dif-rv .mt{font-size:12px;color:var(--text-3);min-width:0;overflow-wrap:anywhere}
@@ -76,6 +80,7 @@
 .dif-rv .rf>span:last-child{overflow-wrap:anywhere}
 .dif-rv .rn{display:block;font:400 11.5px/1.4 var(--f-ui);color:var(--text-3);margin-top:2px}
 .dif-rv .rec .loc{font-size:12px}
+.dif-rv .basis{display:block}
 .dif-rv .rf:has(>.spk){align-items:center}
 .dif-rv .spk{display:flex;flex-direction:column}
 .dif-rv .spk svg{display:block}
