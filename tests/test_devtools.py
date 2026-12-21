@@ -463,9 +463,9 @@ class Review(Home):
         decisions.check()
         report.build()
         self.assertTrue(report.is_current())
-        with open(config.path("report.html")) as fh:
+        with open(config.path("report.html"), encoding="utf-8") as fh:
             old = fh.read().replace('content="review-5"', 'content="review-4"')
-        with open(config.path("report.html"), "w") as fh:
+        with open(config.path("report.html"), "w", encoding="utf-8") as fh:
             fh.write(old)
         self.assertFalse(report.is_current())
 
@@ -604,9 +604,9 @@ class Page(Home):
         self.assertFalse(report.is_current())
         report.build()
         self.assertTrue(report.is_current())
-        with open(config.path("report.html")) as fh:
+        with open(config.path("report.html"), encoding="utf-8") as fh:
             old = fh.read().replace(f'content="{dif_devtools.__version__}"', 'content="0.3.1"')
-        with open(config.path("report.html"), "w") as fh:
+        with open(config.path("report.html"), "w", encoding="utf-8") as fh:
             fh.write(old)
         self.assertFalse(report.is_current())
 
